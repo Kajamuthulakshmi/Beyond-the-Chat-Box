@@ -1,0 +1,18 @@
+{
+  "name": "placementpilot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PlacementPilot - Autonomous Placement Circular Agent",
+  "scripts": {
+    "dev": "npm --prefix backend run dev",
+    "start": "npm --prefix backend run start",
+    "seed": "npm --prefix backend run seed",
+    "seed:memory": "npm --prefix backend run seed:memory",
+    "test": "npm --prefix backend test",
+    "test:backend": "npm --prefix backend test",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "audit:show": "npm --prefix backend run audit:show",
+    "eval": "npm --prefix backend run eval"
+  }
+}

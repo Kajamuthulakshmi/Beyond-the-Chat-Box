@@ -1,0 +1,71 @@
+/**
+ * Recursive PII & secret masking utilities.
+ * Applied to both pino application logs and MongoDB AuditEvent records.
+ */
+
+const EMAIL_REGEX = /([a-zA-Z0-9._%+-])([a-zA-Z0-9._%+-]*)(@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
+const PHONE_REGEX = /\b(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{3,5}\)?[-.\s]?)?\d{3,4}[-.\s]?\d{4}\b/g;
+const MONGO_URI_REGEX = /(mongodb(?:\+srv)?:\/\/)([^:@\s]+):([^@\s]+)@([^\s/?]+)/gi;
+
+const SECRET_KEYS = new Set([
+  'password',
+  'secret',
+  'token',
+  'apikey',
+  'api_key',
+  'refreshtoken',
+  'refresh_token',
+  'authorization',
+  'mongodb_uri',
+  'mongodb_test_uri'
+]);
+
+/**
+ * Mask a single string for MongoDB credentials, emails, and phone numbers.
+ */
+export function maskPiiString(value) {
+  if (typeof value !== 'string') return value;
+  return value
+    .replace(MONGO_URI_REGEX, (_match, scheme, user, _pass, host) => `${scheme}${user}:****@${host}`)
+    .replace(EMAIL_REGEX, (_match, first, rest, domain) => {
+      const stars = rest.length > 0 ? '***' : '*';
+      return `${first}${stars}${domain}`;
+    })
+    .replace(PHONE_REGEX, (match) => {
+      const digits = match.replace(/\D/g, '');
+      if (digits.length < 7) return match;
+      const tail = digits.slice(-4);
+      return `${'*'.repeat(Math.max(4, digits.length - 4))}${tail}`;
+    });
+}
+
+/**
+ * Recursively mask PII in plain objects, arrays, and strings.
+ * Handles circular references safely.
+ */
+export function maskPii(input, seen = new WeakSet()) {
+  if (input === null || input === undefined) return input;
+  if (typeof input === 'string') return maskPiiString(input);
+  if (typeof input !== 'object') return input;
+  if (input instanceof Date) return input;
+  if (seen.has(input)) return '[Circular]';
+
+  seen.add(input);
+
+  if (Array.isArray(input)) {
+    return input.map((item) => maskPii(item, seen));
+  }
+
+  const out = {};
+  for (const [key, val] of Object.entries(input)) {
+    const normalizedKey = key.toLowerCase();
+    if (SECRET_KEYS.has(normalizedKey)) {
+      out[key] = '[REDACTED]';
+    } else if (normalizedKey === 'phone' || normalizedKey === 'mobile') {
+      out[key] = typeof val === 'string' ? `******${val.slice(-4)}` : '[REDACTED]';
+    } else {
+      out[key] = maskPii(val, seen);
+    }
+  }
+  return out;
+}

@@ -1,0 +1,19 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+
+# Build & Test Outputs
+dist/
+build/
+coverage/
+*.log
+
+# Local OAuth tokens
+token.json
+credentials.json

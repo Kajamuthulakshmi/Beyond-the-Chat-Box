@@ -1,0 +1,30 @@
+import mongoose from 'mongoose';
+
+const memorySchema = new mongoose.Schema(
+  {
+    scope: {
+      type: String,
+      required: true,
+      index: true,
+      trim: true
+    },
+    content: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    sourceRunId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Run',
+      default: null
+    },
+    active: {
+      type: Boolean,
+      default: true,
+      index: true
+    }
+  },
+  { timestamps: true }
+);
+
+export const Memory = mongoose.model('Memory', memorySchema);
