@@ -19,6 +19,7 @@ export async function recordAuditEvent({
   result = null,
   error = '',
   errorCode = '',
+  llmMeta = null,
   durationMs = 0
 }) {
   const numericStep = Number(stepId);
@@ -40,6 +41,7 @@ export async function recordAuditEvent({
     maskedResult: result !== null && result !== undefined ? maskPii(result) : null,
     error: maskPiiString(String(error || '')),
     errorCode: String(errorCode || ''),
+    llmMeta: llmMeta ? maskPii(llmMeta) : null,
     durationMs: Number(durationMs || 0),
     timestamp: new Date()
   });

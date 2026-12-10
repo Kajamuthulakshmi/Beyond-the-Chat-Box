@@ -117,7 +117,7 @@ describe('Phase 2: Tool Registry, Gateway Checkpoint, and Audit Logging', () => 
       runId: run._id,
       stepId: 'step-1',
       toolName: 'sheets.readStudents',
-      args: { batch: 2026 },
+      args: { batch: 2027 },
       actor: 'planner'
     });
 

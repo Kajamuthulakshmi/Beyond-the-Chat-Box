@@ -28,16 +28,28 @@ export async function notifyCoordinator(
   const prefix = severity === 'action_required' ? '[ACTION REQUIRED]' : severity === 'warning' ? '[WARNING]' : '[INFO]';
   const text = approvalId ? `${prefix} (Approval ${approvalId})\n${message}` : `${prefix} ${message}`;
 
+  const payloadBody = {
+    chat_id: coordinatorChatId,
+    text
+  };
+  if (approvalId) {
+    payloadBody.reply_markup = {
+      inline_keyboard: [
+        [
+          { text: 'Approve', callback_data: `approve:${approvalId}` },
+          { text: 'Reject', callback_data: `reject:${approvalId}` }
+        ]
+      ]
+    };
+  }
+
   const data = await withExternalRetry(
     async () => {
       throwIfAborted(signal);
       const response = await fetchImpl(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: coordinatorChatId,
-          text
-        }),
+        body: JSON.stringify(payloadBody),
         signal
       });
 

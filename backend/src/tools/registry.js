@@ -70,6 +70,19 @@ export const toolRegistry = {
     liveHandler: liveSheets.readStudents
   },
 
+  'sheets.readTrackerRows': {
+    name: 'sheets.readTrackerRows',
+    description: 'Read student rows and registration statuses from a company tracker tab in Google Sheets.',
+    riskLevel: 'read',
+    inputSchema: z
+      .object({
+        tabName: z.string().min(1)
+      })
+      .strict(),
+    mockHandler: mockSheets.readTrackerRows,
+    liveHandler: liveSheets.readTrackerRows
+  },
+
   'sheets.createTrackerTab': {
     name: 'sheets.createTrackerTab',
     description: 'Create a company tracker tab in Google Sheets.',

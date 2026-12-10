@@ -8,6 +8,17 @@ const memorySchema = new mongoose.Schema(
       index: true,
       trim: true
     },
+    company: {
+      type: String,
+      default: '',
+      index: true,
+      trim: true,
+      lowercase: true
+    },
+    keywords: {
+      type: [String],
+      default: []
+    },
     content: {
       type: String,
       required: true,
@@ -16,6 +27,10 @@ const memorySchema = new mongoose.Schema(
     sourceRunId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Run',
+      default: null
+    },
+    metadata: {
+      type: mongoose.Schema.Types.Mixed,
       default: null
     },
     active: {

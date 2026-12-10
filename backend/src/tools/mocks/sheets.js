@@ -50,3 +50,31 @@ export async function appendTrackerRows({ tabName, rows }, { runId, stepId, sign
     appendedCount: rows.length
   };
 }
+
+export async function readTrackerRows({ tabName }, { signal } = {}) {
+  throwIfAborted(signal);
+
+  const entries = await MockOutbox.find({
+    tool: 'sheets.appendTrackerRows',
+    'maskedPayload.tabName': tabName
+  })
+    .sort({ timestamp: 1, _id: 1 })
+    .lean();
+
+  const rowMap = new Map();
+  for (const entry of entries) {
+    for (const row of entry.maskedPayload?.rows || []) {
+      if (row?.rollNo) {
+        rowMap.set(row.rollNo, row);
+      }
+    }
+  }
+
+  const rows = [...rowMap.values()];
+  return {
+    spreadsheetId: 'mock-tracker-sheet',
+    tabName,
+    rows,
+    count: rows.length
+  };
+}

@@ -55,3 +55,19 @@ npm run seed
 # Inspect a run's audit timeline
 npm run audit:show -- <runId>
 ```
+
+## Autonomous Agent Loop, Approvals, Background Jobs & Memory (Phases 5–8)
+
+- **Agent Loop & Plan Validation** (`backend/src/agent/planner.js`, `planValidator.js`, `loop.js`):
+  - State machine persisted in MongoDB after every transition/step: `queued`, `understanding`, `planning`, `executing`, `awaiting_approval`, `needs_clarification`, `completed`, `failed`, `cancelled`.
+  - Every tool call routes strictly through `executeTool()` in `backend/src/tools/gateway.js`.
+  - Interrupted runs automatically recover on startup via `resumePendingRuns()` with atomic worker leases (`lockOwner` / `lockExpiresAt`) and `ToolExecution` idempotency.
+- **Human Approval Flow** (`backend/src/services/approvalService.js`, `routes/approvals.js`, `routes/telegramWebhook.js`, `integrations/telegramBot.js`):
+  - REST endpoints: `GET /api/approvals`, `GET /api/approvals/:id`, `POST /api/approvals/:id/approve`, `POST /api/approvals/:id/edit` (preview diff without sending), `POST /api/approvals/:id/reject`.
+  - Telegram callback buttons (`POST /api/telegram/webhook` or `getUpdates` polling when `TELEGRAM_MODE=live` and `TELEGRAM_POLLING_ENABLED=true`) authenticate `TELEGRAM_COORDINATOR_CHAT_ID` and deduplicate `callback_query.id`.
+- **Background Runner & Reminders** (`backend/src/jobs/scheduler.js`, `agenda.js`):
+  - `node-cron` Gmail polling (`GMAIL_POLL_CRON`) with `BACKGROUND_POLLING_ENABLED`, sender/subject filtering (`ALLOWED_CIRCULAR_SENDERS`, `ALLOWED_CIRCULAR_SUBJECT_KEYWORDS`), and atomic `gmailMessageId` duplicate prevention.
+  - Persistent MongoDB-backed `Agenda` (`@agendajs/mongo-backend`) reminder jobs (`REMINDER_HOURS_BEFORE_DEADLINE`) read tracker registration statuses via `executeTool('sheets.readTrackerRows')`, skip registered students, and always require fresh human approval before sending reminders.
+- **Long-Term Scoped Memory** (`backend/src/memory/memoryService.js`, `routes/memories.js`):
+  - REST endpoints: `GET /api/memories`, `GET /api/memories/:id`, `POST /api/memories` (requires `confirmed: true`), `PATCH /api/memories/:id`, `POST /api/memories/:id/deactivate`, `POST /api/memories/:id/reactivate`.
+  - Supports `global`, `branch_normalization`, `company_rule` (strictly isolated per company), `tone`, and `circular_correction`, recording `memory_applied` audit events cleanly without PII.

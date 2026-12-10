@@ -20,6 +20,8 @@
     "check:calendar": "npm --prefix backend run check:calendar",
     "check:telegram": "npm --prefix backend run check:telegram",
     "check:send": "npm --prefix backend run check:send",
+    "check:llm": "npm --prefix backend run check:llm",
+    "eval:extraction": "npm --prefix backend run eval:extraction",
     "eval": "npm --prefix backend run eval"
   }
 }

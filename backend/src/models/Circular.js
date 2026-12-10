@@ -22,6 +22,7 @@ const circularSchema = new mongoose.Schema(
       index: true
     },
     isSample: { type: Boolean, default: false },
+    pollerClaimedAt: { type: Date, default: null },
     sampleCategory: {
       type: String,
       enum: ['clean', 'messy', 'pdf', 'ambiguous', 'prompt_injection', null],

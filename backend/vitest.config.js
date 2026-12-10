@@ -8,7 +8,8 @@ export default defineConfig({
       NODE_ENV: 'test',
       MONGODB_DB_NAME: 'placementpilot_test',
       TOOL_MODE: 'mock',
-      TELEGRAM_MODE: 'mock'
+      TELEGRAM_MODE: 'mock',
+      LLM_MODE: 'mock'
     },
     testTimeout: 30000,
     hookTimeout: 30000,

@@ -1,6 +1,9 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
+import { createApprovalsRouter } from './routes/approvals.js';
+import { createMemoriesRouter } from './routes/memories.js';
+import { createTelegramWebhookRouter } from './routes/telegramWebhook.js';
 
 function getOAuthCallbackPath() {
   try {
@@ -27,6 +30,10 @@ export function createApp() {
       dbName: mongoose.connection.name || env.MONGODB_DB_NAME
     });
   });
+
+  app.use('/api/approvals', createApprovalsRouter());
+  app.use('/api/memories', createMemoriesRouter());
+  app.use('/api/telegram', createTelegramWebhookRouter());
 
   // Guard so hitting the OAuth callback while the dev server is running gives clear instructions
   const oauthCallbackPath = getOAuthCallbackPath();

@@ -20,6 +20,7 @@ const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     TOOL_MODE: z.enum(['mock', 'live']).default('mock'),
     TELEGRAM_MODE: z.enum(['mock', 'live']).default('mock'),
+    LLM_MODE: z.enum(['mock', 'live']).default('mock'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
     MONGODB_URI: z.string().optional().default(''),
@@ -28,6 +29,7 @@ const envSchema = z
 
     GEMINI_API_KEY: z.string().optional().default(''),
     GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+    LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),
 
     MAX_RECIPIENTS: z.coerce.number().int().min(1).max(1000).default(100),
     MAX_STEPS_PER_RUN: z.coerce.number().int().min(1).max(100).default(15),
@@ -42,7 +44,7 @@ const envSchema = z
     GOOGLE_REDIRECT_URI: z.string().optional().default('http://localhost:4000/oauth2callback'),
     GOOGLE_REFRESH_TOKEN: z.string().optional().default(''),
     GOOGLE_MASTER_SHEET_ID: z.string().optional().default(''),
-    GOOGLE_MASTER_SHEET_RANGE: z.string().optional().default('Students!A1:K'),
+    GOOGLE_MASTER_SHEET_RANGE: z.string().optional().default('Students!A1:Z'),
     GOOGLE_CALENDAR_ID: z.string().optional().default('primary'),
     GMAIL_POLL_QUERY: z
       .string()
@@ -51,6 +53,23 @@ const envSchema = z
 
     TELEGRAM_BOT_TOKEN: z.string().optional().default(''),
     TELEGRAM_COORDINATOR_CHAT_ID: z.string().optional().default(''),
+
+    APPROVAL_TTL_MS: z.coerce.number().int().min(60000).max(604800000).default(172800000),
+    ALLOWED_CIRCULAR_SENDERS: z.string().optional().default(''),
+    ALLOWED_CIRCULAR_SUBJECT_KEYWORDS: z
+      .string()
+      .optional()
+      .default('placement,recruitment,hiring,drive,campus,internship'),
+    REMINDER_HOURS_BEFORE_DEADLINE: z.coerce.number().min(1).max(168).default(24),
+    SCHEDULER_ENABLED: z
+      .preprocess((v) => v === true || v === 'true' || v === '1', z.boolean())
+      .default(false),
+    BACKGROUND_POLLING_ENABLED: z
+      .preprocess((v) => v === true || v === 'true' || v === '1', z.boolean())
+      .default(false),
+    TELEGRAM_POLLING_ENABLED: z
+      .preprocess((v) => v === true || v === 'true' || v === '1', z.boolean())
+      .default(false),
 
     GMAIL_POLL_CRON: z.string().min(1).default('*/2 * * * *')
   })
@@ -96,6 +115,18 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['TELEGRAM_COORDINATOR_CHAT_ID'],
           message: 'TELEGRAM_COORDINATOR_CHAT_ID is required when TELEGRAM_MODE=live'
+        });
+      }
+    }
+
+    // Gemini API key is required when LLM_MODE=live (and not a placeholder).
+    if (val.LLM_MODE === 'live' && val.NODE_ENV !== 'test') {
+      const key = String(val.GEMINI_API_KEY || '').trim();
+      if (!key || /^your_/i.test(key) || /<[^>]+>/.test(key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['GEMINI_API_KEY'],
+          message: 'GEMINI_API_KEY is required when LLM_MODE=live'
         });
       }
     }

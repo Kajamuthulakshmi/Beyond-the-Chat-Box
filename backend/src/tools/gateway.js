@@ -259,6 +259,18 @@ export async function executeTool({
         );
       }
 
+      if (approvedRecord.expiresAt && new Date(approvedRecord.expiresAt) <= new Date()) {
+        await Approval.updateOne(
+          { _id: approvedRecord._id, status: 'approved' },
+          { $set: { status: 'invalidated' } }
+        );
+        return await blockCall(
+          'APPROVAL_EXPIRED',
+          `Approval ${approvedRecord._id} expired at ${new Date(approvedRecord.expiresAt).toISOString()}`,
+          { riskLevel: tool.riskLevel, payloadHash, rawArgs: validatedArgs }
+        );
+      }
+
       if (approvedRecord.approvedPayloadHash !== payloadHash) {
         return await blockCall(
           'APPROVAL_MISMATCH',
@@ -381,18 +393,20 @@ export async function executeTool({
 
     // Atomically consume single-use Approval for external_send
     if (tool.riskLevel === 'external_send') {
+      const nowForConsume = new Date();
       const consumed = await Approval.findOneAndUpdate(
         {
           _id: approvedRecord._id,
           runId,
           stepId: stepIdStr,
           status: 'approved',
-          approvedPayloadHash: payloadHash
+          approvedPayloadHash: payloadHash,
+          $or: [{ expiresAt: null }, { expiresAt: { $gt: nowForConsume } }]
         },
         {
           $set: {
             status: 'consumed',
-            consumedAt: new Date(),
+            consumedAt: nowForConsume,
             consumedByWorker: String(actor)
           }
         },
@@ -582,7 +596,10 @@ export async function executeTool({
     } catch (execErr) {
       const durationMs = Date.now() - startedAtMs;
       const isTimeout = timedOut || execErr?.code === 'TIMEOUT' || execErr?.name === 'AbortError';
-      const mappedErr = !isTimeout && effectiveMode === 'live' ? mapExternalError(execErr) : execErr;
+      const mappedErr =
+        !isTimeout && (effectiveMode === 'live' || execErr?.status === 429)
+          ? mapExternalError(execErr)
+          : execErr;
       const errorCode = isTimeout
         ? 'TIMEOUT'
         : PRESERVED_ERROR_CODES.has(mappedErr?.code)

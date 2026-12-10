@@ -16,8 +16,10 @@ const studentSchema = new mongoose.Schema(
     batch: { type: Number, required: true, index: true },
     cgpa: { type: Number, required: true, min: 0, max: 10 },
     standingArrears: { type: Number, required: true, min: 0 },
+    historyOfArrears: { type: Number, default: 0, min: 0 },
     tenthPct: { type: Number, required: true, min: 0, max: 100 },
-    twelfthPct: { type: Number, required: true, min: 0, max: 100 },
+    twelfthPct: { type: Number, default: null, min: 0, max: 100 },
+    diplomaPct: { type: Number, default: null, min: 0, max: 100 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     registeredCircularIds: { type: [String], default: [] }
   },

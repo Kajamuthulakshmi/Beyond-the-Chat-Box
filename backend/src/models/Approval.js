@@ -47,6 +47,15 @@ const approvalSchema = new mongoose.Schema(
     editedPayload: { type: approvalPayloadSchema, default: null },
     approvedPayloadHash: { type: String, default: null },
 
+    // Coordinator-safe approval summary & expiry for UI / Telegram preview
+    summary: { type: mongoose.Schema.Types.Mixed, default: null },
+    expiresAt: {
+      type: Date,
+      default: () => new Date(Date.now() + 48 * 60 * 60 * 1000)
+    },
+    processedCallbackIds: { type: [String], default: [] },
+    editHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
+
     // Coordinator authentication & audit trail
     authorizedCoordinatorChatId: { type: String, default: '' },
     decisionBy: {

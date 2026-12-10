@@ -7,17 +7,51 @@ import { Circular, Metric, Student } from '../models/index.js';
 import { generateSyntheticStudents, getSampleCirculars } from './sampleData.js';
 
 /**
- * Idempotently upsert all 60 synthetic students, 15 sample circulars,
- * and initialize the aggregate Metric document if absent.
+ * Guard for destructive --reset mode:
+ * refuses when NODE_ENV is "production" or when dbName is neither
+ * "placementpilot" nor ending with "_test".
  */
-export async function seedCollections({ seedEmailBase = env.SEED_EMAIL_BASE } = {}) {
+export function assertResetSafe(dbName, nodeEnv = process.env.NODE_ENV || env.NODE_ENV) {
+  assertSeedSafe(nodeEnv);
+  const cleanDb = String(dbName || '').trim();
+  if (cleanDb !== 'placementpilot' && !cleanDb.endsWith('_test')) {
+    throw new Error(
+      `Safety guard: refusing --reset against database "${cleanDb}". Allowed only for "placementpilot" or "*_test".`
+    );
+  }
+}
+
+/**
+ * Idempotently upsert all synthetic students (keyed strictly by unique rollNo),
+ * 15 sample circulars (keyed by gmailMessageId), and initialize the aggregate Metric.
+ */
+export async function seedCollections({
+  seedEmailBase = env.SEED_EMAIL_BASE,
+  reset = false,
+  studentsOverride = null
+} = {}) {
   assertSeedSafe(process.env.NODE_ENV || env.NODE_ENV);
 
-  const students = generateSyntheticStudents(seedEmailBase);
+  // Ensure unique index on Student.rollNo exists before upserting
+  await Student.createIndexes();
+
+  const before = {
+    students: await Student.countDocuments(),
+    sampleCirculars: await Circular.countDocuments({ isSample: true })
+  };
+
+  if (reset) {
+    assertResetSafe(mongoose.connection.name, process.env.NODE_ENV || env.NODE_ENV);
+    await Student.deleteMany({});
+    await Circular.deleteMany({ isSample: true });
+  }
+
+  const students = studentsOverride || generateSyntheticStudents(seedEmailBase);
   const circulars = getSampleCirculars();
 
   let studentsUpserted = 0;
   for (const s of students) {
+    // Upsert key is strictly rollNo (never batch/email/other mutable fields)
     await Student.updateOne(
       { rollNo: s.rollNo },
       { $set: s },
@@ -74,6 +108,12 @@ export async function seedCollections({ seedEmailBase = env.SEED_EMAIL_BASE } = 
 
   return {
     dbName: mongoose.connection.name,
+    reset,
+    before,
+    after: {
+      students: studentCount,
+      sampleCirculars: circularCount
+    },
     studentsUpserted,
     circularsUpserted,
     totalStudentsInDb: studentCount,
@@ -87,12 +127,16 @@ export async function seedCollections({ seedEmailBase = env.SEED_EMAIL_BASE } = 
  */
 export async function runSeed({
   inMemory = false,
+  reset = false,
   uri = env.MONGODB_URI,
   dbName = process.env.MONGODB_DB_NAME || env.MONGODB_DB_NAME,
   seedEmailBase = env.SEED_EMAIL_BASE,
   nodeEnv = process.env.NODE_ENV || env.NODE_ENV
 } = {}) {
   assertSeedSafe(nodeEnv);
+  if (reset) {
+    assertResetSafe(dbName, nodeEnv);
+  }
 
   let memoryServer = null;
   let targetUri = uri;
@@ -112,7 +156,7 @@ export async function runSeed({
 
   try {
     await connectDB(targetUri, { dbName });
-    const summary = await seedCollections({ seedEmailBase });
+    const summary = await seedCollections({ seedEmailBase, reset });
     return summary;
   } finally {
     await disconnectDB();
@@ -128,7 +172,8 @@ const isDirectRun =
 
 if (isDirectRun) {
   const inMemory = process.argv.includes('--in-memory');
-  runSeed({ inMemory })
+  const reset = process.argv.includes('--reset');
+  runSeed({ inMemory, reset })
     .then((summary) => {
       console.log('Seed completed successfully:', JSON.stringify(summary, null, 2));
       process.exit(0);

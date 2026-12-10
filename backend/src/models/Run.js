@@ -53,6 +53,14 @@ const runSchema = new mongoose.Schema(
 
     currentStepIndex: { type: Number, default: 0 },
     plan: { type: [planStepSchema], default: [] },
+    observations: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    trackerTabName: { type: String, default: '' },
+    pendingApprovalId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Approval',
+      default: null
+    },
+    reminderJobId: { type: String, default: '' },
 
     extractedRules: { type: mongoose.Schema.Types.Mixed, default: null },
     eligibilitySummary: {
