@@ -3,6 +3,10 @@ import * as mockGmail from './mocks/gmail.js';
 import * as mockSheets from './mocks/sheets.js';
 import * as mockCalendar from './mocks/calendar.js';
 import * as mockTelegram from './mocks/telegram.js';
+import * as liveGmail from './live/gmail.js';
+import * as liveSheets from './live/sheets.js';
+import * as liveCalendar from './live/calendar.js';
+import * as liveTelegram from './live/telegram.js';
 
 const recipientSchema = z
   .object({
@@ -25,8 +29,6 @@ const trackerRowSchema = z
 /**
  * Central Tool Registry.
  * Every tool schema uses .strict() to reject unknown/injected parameters.
- * Live handlers will be plugged in during Phase 3; until then TOOL_MODE=live
- * fails explicitly with NOT_IMPLEMENTED (no silent fallback to mock).
  */
 export const toolRegistry = {
   'gmail.listNewCirculars': {
@@ -39,7 +41,7 @@ export const toolRegistry = {
       })
       .strict(),
     mockHandler: mockGmail.listNewCirculars,
-    liveHandler: null
+    liveHandler: liveGmail.listNewCirculars
   },
 
   'gmail.getMessage': {
@@ -52,7 +54,7 @@ export const toolRegistry = {
       })
       .strict(),
     mockHandler: mockGmail.getMessage,
-    liveHandler: null
+    liveHandler: liveGmail.getMessage
   },
 
   'sheets.readStudents': {
@@ -65,7 +67,7 @@ export const toolRegistry = {
       })
       .strict(),
     mockHandler: mockSheets.readStudents,
-    liveHandler: null
+    liveHandler: liveSheets.readStudents
   },
 
   'sheets.createTrackerTab': {
@@ -80,7 +82,7 @@ export const toolRegistry = {
       })
       .strict(),
     mockHandler: mockSheets.createTrackerTab,
-    liveHandler: null
+    liveHandler: liveSheets.createTrackerTab
   },
 
   'sheets.appendTrackerRows': {
@@ -94,7 +96,7 @@ export const toolRegistry = {
       })
       .strict(),
     mockHandler: mockSheets.appendTrackerRows,
-    liveHandler: null
+    liveHandler: liveSheets.appendTrackerRows
   },
 
   'calendar.createEvent': {
@@ -110,7 +112,7 @@ export const toolRegistry = {
       })
       .strict(),
     mockHandler: mockCalendar.createEvent,
-    liveHandler: null
+    liveHandler: liveCalendar.createEvent
   },
 
   'telegram.notifyCoordinator': {
@@ -125,7 +127,7 @@ export const toolRegistry = {
       })
       .strict(),
     mockHandler: mockTelegram.notifyCoordinator,
-    liveHandler: null
+    liveHandler: liveTelegram.notifyCoordinator
   },
 
   'gmail.sendEmail': {
@@ -140,7 +142,7 @@ export const toolRegistry = {
       })
       .strict(),
     mockHandler: mockGmail.sendEmail,
-    liveHandler: null
+    liveHandler: liveGmail.sendEmail
   }
 };
 

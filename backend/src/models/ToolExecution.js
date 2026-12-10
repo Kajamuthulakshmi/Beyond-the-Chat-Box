@@ -20,7 +20,7 @@ const toolExecutionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['in_progress', 'succeeded', 'failed'],
+      enum: ['in_progress', 'succeeded', 'partial', 'failed'],
       required: true,
       default: 'in_progress'
     },
@@ -28,6 +28,11 @@ const toolExecutionSchema = new mongoose.Schema(
     result: {
       type: mongoose.Schema.Types.Mixed,
       default: null
+    },
+    // Raw sent recipient emails for partial send recovery (so retries NEVER resend to already-sent recipients)
+    sentRawEmails: {
+      type: [String],
+      default: []
     },
     errorCode: { type: String, default: '' },
     errorMessage: { type: String, default: '' },

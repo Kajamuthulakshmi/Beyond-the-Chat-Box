@@ -13,6 +13,13 @@
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "audit:show": "npm --prefix backend run audit:show",
+    "google:auth": "npm --prefix backend run google:auth",
+    "sheets:export-students": "npm --prefix backend run sheets:export-students",
+    "check:gmail": "npm --prefix backend run check:gmail",
+    "check:sheets": "npm --prefix backend run check:sheets",
+    "check:calendar": "npm --prefix backend run check:calendar",
+    "check:telegram": "npm --prefix backend run check:telegram",
+    "check:send": "npm --prefix backend run check:send",
     "eval": "npm --prefix backend run eval"
   }
 }

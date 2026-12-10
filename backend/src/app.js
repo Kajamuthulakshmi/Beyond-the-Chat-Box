@@ -2,6 +2,14 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
 
+function getOAuthCallbackPath() {
+  try {
+    return new URL(env.GOOGLE_REDIRECT_URI || 'http://localhost:4000/oauth2callback').pathname || '/oauth2callback';
+  } catch {
+    return '/oauth2callback';
+  }
+}
+
 /**
  * Create and configure the Express application without binding a port.
  * Tests can import createApp() directly without starting an HTTP listener.
@@ -18,6 +26,15 @@ export function createApp() {
       db: isConnected ? 'connected' : 'disconnected',
       dbName: mongoose.connection.name || env.MONGODB_DB_NAME
     });
+  });
+
+  // Guard so hitting the OAuth callback while the dev server is running gives clear instructions
+  const oauthCallbackPath = getOAuthCallbackPath();
+  app.get(oauthCallbackPath, (_req, res) => {
+    res
+      .status(409)
+      .type('text/plain')
+      .send('Stop the dev server and run npm run google:auth');
   });
 
   return app;

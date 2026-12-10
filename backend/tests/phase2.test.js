@@ -586,18 +586,24 @@ describe('Phase 2: Tool Registry, Gateway Checkpoint, and Audit Logging', () => 
 
   it('fails clearly with NOT_IMPLEMENTED in TOOL_MODE=live for unimplemented tools', async () => {
     const run = await createTestRun();
+    const originalLive = toolRegistry['gmail.listNewCirculars'].liveHandler;
+    toolRegistry['gmail.listNewCirculars'].liveHandler = null;
 
-    const res = await executeTool({
-      runId: run._id,
-      stepId: 'step-live',
-      toolName: 'gmail.listNewCirculars',
-      args: { limit: 5 },
-      actor: 'agent',
-      toolMode: 'live'
-    });
+    try {
+      const res = await executeTool({
+        runId: run._id,
+        stepId: 'step-live',
+        toolName: 'gmail.listNewCirculars',
+        args: { limit: 5 },
+        actor: 'agent',
+        toolMode: 'live'
+      });
 
-    expect(res.ok).toBe(false);
-    expect(res.error.code).toBe('NOT_IMPLEMENTED');
+      expect(res.ok).toBe(false);
+      expect(res.error.code).toBe('NOT_IMPLEMENTED');
+    } finally {
+      toolRegistry['gmail.listNewCirculars'].liveHandler = originalLive;
+    }
   });
 
   it('masks all raw emails and phone numbers in AuditEvent and MockOutbox records', async () => {

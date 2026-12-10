@@ -9,6 +9,13 @@
     "seed": "node src/scripts/seed.js",
     "seed:memory": "node src/scripts/seed.js --in-memory",
     "audit:show": "node src/scripts/auditShow.js",
+    "google:auth": "node src/scripts/googleOAuth.js",
+    "sheets:export-students": "node src/scripts/exportStudentsToSheet.js",
+    "check:gmail": "node src/scripts/checkIntegrations.js gmail",
+    "check:sheets": "node src/scripts/checkIntegrations.js sheets",
+    "check:calendar": "node src/scripts/checkIntegrations.js calendar",
+    "check:telegram": "node src/scripts/checkIntegrations.js telegram",
+    "check:send": "node src/scripts/checkIntegrations.js send",
     "test": "vitest run",
     "test:watch": "vitest",
     "eval": "node src/scripts/eval.js"
@@ -16,13 +23,16 @@
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^5.3.0",
+    "googleapis": "191.0.0",
     "mongoose": "^8.9.5",
+    "pdf-parse": "1.1.1",
     "pino": "^9.6.0",
     "placementpilot": "file:..",
     "zod": "^3.24.2"
   },
   "devDependencies": {
     "mongodb-memory-server": "^10.1.4",
+    "pdfkit": "^0.21.0",
     "vitest": "^3.0.5"
   }
 }

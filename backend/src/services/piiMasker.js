@@ -6,6 +6,7 @@
 const EMAIL_REGEX = /([a-zA-Z0-9._%+-])([a-zA-Z0-9._%+-]*)(@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
 const PHONE_REGEX = /\b(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{3,5}\)?[-.\s]?)?\d{3,4}[-.\s]?\d{4}\b/g;
 const MONGO_URI_REGEX = /(mongodb(?:\+srv)?:\/\/)([^:@\s]+):([^@\s]+)@([^\s/?]+)/gi;
+const TELEGRAM_BOT_URL_REGEX = /(https?:\/\/api\.telegram\.org\/bot)([^\s/?]+)/gi;
 
 const SECRET_KEYS = new Set([
   'password',
@@ -20,12 +21,23 @@ const SECRET_KEYS = new Set([
   'mongodb_test_uri'
 ]);
 
+// Identifier fields must never have digits masked by phone regex
+const IDENTIFIER_KEYS = new Set([
+  'runid',
+  'stepid',
+  'toolname',
+  'gmailmessageid',
+  'approvalid',
+  'event'
+]);
+
 /**
  * Mask a single string for MongoDB credentials, emails, and phone numbers.
  */
 export function maskPiiString(value) {
   if (typeof value !== 'string') return value;
   return value
+    .replace(TELEGRAM_BOT_URL_REGEX, (_match, prefix) => `${prefix}****`)
     .replace(MONGO_URI_REGEX, (_match, scheme, user, _pass, host) => `${scheme}${user}:****@${host}`)
     .replace(EMAIL_REGEX, (_match, first, rest, domain) => {
       const stars = rest.length > 0 ? '***' : '*';
@@ -47,7 +59,7 @@ export function maskPii(input, seen = new WeakSet()) {
   if (input === null || input === undefined) return input;
   if (typeof input === 'string') return maskPiiString(input);
   if (typeof input !== 'object') return input;
-  if (input instanceof Date) return input;
+  if (input instanceof Date || input._bsontype === 'ObjectId') return input;
   if (seen.has(input)) return '[Circular]';
 
   seen.add(input);
@@ -61,6 +73,8 @@ export function maskPii(input, seen = new WeakSet()) {
     const normalizedKey = key.toLowerCase();
     if (SECRET_KEYS.has(normalizedKey)) {
       out[key] = '[REDACTED]';
+    } else if (IDENTIFIER_KEYS.has(normalizedKey)) {
+      out[key] = val;
     } else if (normalizedKey === 'phone' || normalizedKey === 'mobile') {
       out[key] = typeof val === 'string' ? `******${val.slice(-4)}` : '[REDACTED]';
     } else {

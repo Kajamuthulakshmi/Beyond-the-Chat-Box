@@ -7,7 +7,7 @@ Autonomous AI agent for college placement circular processing, eligibility verif
 Tests and the development application **never** share the same MongoDB database:
 
 - **Development / Live App**:
-  - Set `MONGODB_URI` and an explicit `MONGODB_DB_NAME` (default: `placementpilot`) in `.env` (copied from `.env.example`).
+  - Set `MONGODB_URI` and an explicit `MONGODB_DB_NAME` (default: `placementpilot`) in `backend/.env` (copied from `.env.example`).
   - `connectDB()` passes `dbName: MONGODB_DB_NAME` explicitly to `mongoose.connect()` rather than relying on the URI default (`test`).
 - **Tests (Vitest)**:
   - Configured in `backend/vitest.config.js` and `backend/tests/setup.js` (not via `.env`) with `NODE_ENV=test` and `MONGODB_DB_NAME=placementpilot_test`.
@@ -16,15 +16,42 @@ Tests and the development application **never** share the same MongoDB database:
   - `assertTestDatabase(dbName)` refuses to connect or run destructive test cleanups (`deleteMany`, etc.) unless the active database name ends with `_test`.
   - `assertSeedSafe(nodeEnv)` refuses to run the seed script when `NODE_ENV=production`.
 
-## Commands (Phase 1)
+## Live Integration Safety (`LIVE_SEND_ALLOWED_PATTERN` & `TELEGRAM_MODE`)
+
+- **`LIVE_SEND_ALLOWED_PATTERN`**:
+  - In `TOOL_MODE=live`, the gateway blocks any `gmail.sendEmail` recipient whose email does not match `LIVE_SEND_ALLOWED_PATTERN` (default derived from `SEED_EMAIL_BASE`, e.g. `myname+*@gmail.com`) with `RECIPIENT_NOT_ALLOWED`.
+  - This prevents emailing real external people during development/hackathon demos while still validating against the Google master sheet allowlist.
+- **`TELEGRAM_MODE=mock|live`** (default `mock`):
+  - Independent of `TOOL_MODE`. When `TELEGRAM_MODE=mock`, `telegram.notifyCoordinator` records notifications to `MockOutbox` without requiring `TELEGRAM_BOT_TOKEN` or `TELEGRAM_COORDINATOR_CHAT_ID`.
+  - Switch to `TELEGRAM_MODE=live` later by setting `TELEGRAM_BOT_TOKEN` and `TELEGRAM_COORDINATOR_CHAT_ID` in `backend/.env`.
+
+## Google OAuth & Live Verification Scripts
+
+1. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=http://localhost:4000/oauth2callback`, and `GOOGLE_MASTER_SHEET_ID` in `backend/.env`.
+2. Stop `npm run dev` so port `4000` is free, then run:
+   ```bash
+   npm run google:auth
+   ```
+   The OAuth token is saved locally to `backend/.secrets/google-token.json` (gitignored).
+3. Export synthetic students and verify integrations through the gateway:
+   ```bash
+   npm run sheets:export-students
+   npm run check:gmail
+   npm run check:sheets
+   npm run check:calendar
+   npm run check:telegram
+   npm run check:send
+   ```
+
+## Core Commands
 
 ```bash
 # Run isolated Vitest suite (uses placementpilot_test)
 npm test
 
-# Seed MongoDB Atlas (requires .env with MONGODB_URI and MONGODB_DB_NAME=placementpilot)
+# Seed MongoDB Atlas (requires backend/.env with MONGODB_URI)
 npm run seed
 
-# Seed against temporary in-memory MongoDB (for local verification without .env)
-npm run seed:memory
+# Inspect a run's audit timeline
+npm run audit:show -- <runId>
 ```

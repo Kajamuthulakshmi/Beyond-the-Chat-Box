@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { buildDefaultLiveAllowedPattern } from '../services/allowlistPattern.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendEnvPath = path.resolve(__dirname, '../../.env');
@@ -18,6 +19,7 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     TOOL_MODE: z.enum(['mock', 'live']).default('mock'),
+    TELEGRAM_MODE: z.enum(['mock', 'live']).default('mock'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
     MONGODB_URI: z.string().optional().default(''),
@@ -33,6 +35,7 @@ const envSchema = z
     RUN_LOCK_TTL_MS: z.coerce.number().int().min(5000).max(900000).default(120000),
 
     SEED_EMAIL_BASE: z.string().email().default('placement.test@example.com'),
+    LIVE_SEND_ALLOWED_PATTERN: z.string().optional().default(''),
 
     GOOGLE_CLIENT_ID: z.string().optional().default(''),
     GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
@@ -51,20 +54,24 @@ const envSchema = z
 
     GMAIL_POLL_CRON: z.string().min(1).default('*/2 * * * *')
   })
+  .transform((val) => ({
+    ...val,
+    LIVE_SEND_ALLOWED_PATTERN:
+      val.LIVE_SEND_ALLOWED_PATTERN && val.LIVE_SEND_ALLOWED_PATTERN.trim() !== ''
+        ? val.LIVE_SEND_ALLOWED_PATTERN.trim()
+        : buildDefaultLiveAllowedPattern(val.SEED_EMAIL_BASE)
+  }))
   .superRefine((val, ctx) => {
-    // Live mode requires explicit credentials for external integrations and MongoDB Atlas.
+    // Live Google mode requires MongoDB + Google OAuth client + master sheet ID
+    // (OAuth tokens may live in backend/.secrets/google-token.json or GOOGLE_REFRESH_TOKEN).
     if (val.TOOL_MODE === 'live' && val.NODE_ENV !== 'test') {
-      const requiredLiveKeys = [
+      const requiredGoogleKeys = [
         'MONGODB_URI',
-        'GEMINI_API_KEY',
         'GOOGLE_CLIENT_ID',
         'GOOGLE_CLIENT_SECRET',
-        'GOOGLE_REFRESH_TOKEN',
-        'GOOGLE_MASTER_SHEET_ID',
-        'TELEGRAM_BOT_TOKEN',
-        'TELEGRAM_COORDINATOR_CHAT_ID'
+        'GOOGLE_MASTER_SHEET_ID'
       ];
-      for (const key of requiredLiveKeys) {
+      for (const key of requiredGoogleKeys) {
         if (!val[key] || val[key].trim() === '') {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -72,6 +79,24 @@ const envSchema = z
             message: `${key} is required when TOOL_MODE=live`
           });
         }
+      }
+    }
+
+    // Telegram credentials are required ONLY when TELEGRAM_MODE=live.
+    if (val.TELEGRAM_MODE === 'live' && val.NODE_ENV !== 'test') {
+      if (!val.TELEGRAM_BOT_TOKEN || val.TELEGRAM_BOT_TOKEN.trim() === '') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['TELEGRAM_BOT_TOKEN'],
+          message: 'TELEGRAM_BOT_TOKEN is required when TELEGRAM_MODE=live'
+        });
+      }
+      if (!val.TELEGRAM_COORDINATOR_CHAT_ID || val.TELEGRAM_COORDINATOR_CHAT_ID.trim() === '') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['TELEGRAM_COORDINATOR_CHAT_ID'],
+          message: 'TELEGRAM_COORDINATOR_CHAT_ID is required when TELEGRAM_MODE=live'
+        });
       }
     }
 

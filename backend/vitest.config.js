@@ -6,10 +6,13 @@ export default defineConfig({
     setupFiles: ['./tests/setup.js'],
     env: {
       NODE_ENV: 'test',
-      MONGODB_DB_NAME: 'placementpilot_test'
+      MONGODB_DB_NAME: 'placementpilot_test',
+      TOOL_MODE: 'mock',
+      TELEGRAM_MODE: 'mock'
     },
     testTimeout: 30000,
     hookTimeout: 30000,
-    pool: 'forks'
+    pool: 'forks',
+    fileParallelism: false
   }
 });

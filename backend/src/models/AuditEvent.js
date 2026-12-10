@@ -13,7 +13,15 @@ const auditEventSchema = new mongoose.Schema(
     stepIndex: { type: Number, default: -1 },
     event: {
       type: String,
-      enum: ['tool_call_started', 'tool_call_succeeded', 'tool_call_failed', 'tool_call_blocked', 'info'],
+      enum: [
+        'tool_call_started',
+        'tool_call_succeeded',
+        'tool_call_partial',
+        'tool_call_failed',
+        'tool_call_blocked',
+        'allowlist_lookup',
+        'info'
+      ],
       default: 'info',
       index: true
     },
@@ -33,7 +41,7 @@ const auditEventSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['started', 'succeeded', 'blocked', 'failed', 'info'],
+      enum: ['started', 'succeeded', 'partial', 'blocked', 'failed', 'info'],
       required: true
     },
     // Short 1-2 sentence rationale (never raw chain-of-thought)
