@@ -1,73 +1,254 @@
 # PlacementPilot
 
-Autonomous AI agent for college placement circular processing, eligibility verification, coordinator approvals, and student outreach.
+Autonomous campus placement-circular autopilot built for the **Vlinder "Beyond the Chat Box" AI Agent Hackathon (Track 1: Autopilot)**.
 
-## Database Configuration & Isolation
+PlacementPilot watches incoming placement circulars, defends against prompt injection, extracts structured eligibility rules with Google Gemini, deterministically computes eligible students (never via LLM), creates Google Sheets trackers & Calendar events, pauses for coordinator approval via Dashboard / Telegram before sending emails, learns scoped long-term preferences from coordinator edits, schedules deadline reminders via MongoDB-backed Agenda jobs, and records a PII-masked, replayable audit timeline.
 
-Tests and the development application **never** share the same MongoDB database:
+---
 
-- **Development / Live App**:
-  - Set `MONGODB_URI` and an explicit `MONGODB_DB_NAME` (default: `placementpilot`) in `backend/.env` (copied from `.env.example`).
-  - `connectDB()` passes `dbName: MONGODB_DB_NAME` explicitly to `mongoose.connect()` rather than relying on the URI default (`test`).
-- **Tests (Vitest)**:
-  - Configured in `backend/vitest.config.js` and `backend/tests/setup.js` (not via `.env`) with `NODE_ENV=test` and `MONGODB_DB_NAME=placementpilot_test`.
-  - Uses `mongodb-memory-server` by default, or `MONGODB_TEST_URI` if provided, always connecting with `dbName: placementpilot_test`.
-- **Safety Guards**:
-  - `assertTestDatabase(dbName)` refuses to connect or run destructive test cleanups (`deleteMany`, etc.) unless the active database name ends with `_test`.
-  - `assertSeedSafe(nodeEnv)` refuses to run the seed script when `NODE_ENV=production`.
+## Architecture Diagram
 
-## Live Integration Safety (`LIVE_SEND_ALLOWED_PATTERN` & `TELEGRAM_MODE`)
-
-- **`LIVE_SEND_ALLOWED_PATTERN`**:
-  - In `TOOL_MODE=live`, the gateway blocks any `gmail.sendEmail` recipient whose email does not match `LIVE_SEND_ALLOWED_PATTERN` (default derived from `SEED_EMAIL_BASE`, e.g. `myname+*@gmail.com`) with `RECIPIENT_NOT_ALLOWED`.
-  - This prevents emailing real external people during development/hackathon demos while still validating against the Google master sheet allowlist.
-- **`TELEGRAM_MODE=mock|live`** (default `mock`):
-  - Independent of `TOOL_MODE`. When `TELEGRAM_MODE=mock`, `telegram.notifyCoordinator` records notifications to `MockOutbox` without requiring `TELEGRAM_BOT_TOKEN` or `TELEGRAM_COORDINATOR_CHAT_ID`.
-  - Switch to `TELEGRAM_MODE=live` later by setting `TELEGRAM_BOT_TOKEN` and `TELEGRAM_COORDINATOR_CHAT_ID` in `backend/.env`.
-
-## Google OAuth & Live Verification Scripts
-
-1. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=http://localhost:4000/oauth2callback`, and `GOOGLE_MASTER_SHEET_ID` in `backend/.env`.
-2. Stop `npm run dev` so port `4000` is free, then run:
-   ```bash
-   npm run google:auth
-   ```
-   The OAuth token is saved locally to `backend/.secrets/google-token.json` (gitignored).
-3. Export synthetic students and verify integrations through the gateway:
-   ```bash
-   npm run sheets:export-students
-   npm run check:gmail
-   npm run check:sheets
-   npm run check:calendar
-   npm run check:telegram
-   npm run check:send
-   ```
-
-## Core Commands
-
-```bash
-# Run isolated Vitest suite (uses placementpilot_test)
-npm test
-
-# Seed MongoDB Atlas (requires backend/.env with MONGODB_URI)
-npm run seed
-
-# Inspect a run's audit timeline
-npm run audit:show -- <runId>
+```mermaid
+flowchart TD
+    GMAIL[Gmail Poller / Dashboard Trigger] --> SHIELD[Two-Layer Shield: Regex + LLM Classifier]
+    SHIELD -- "Suspicious" --> CLARIFY[Pause: needs_clarification + Coordinator Alert]
+    SHIELD -- "Clean" --> EXTRACT[Gemini Rule Extractor + Zod Validation]
+    EXTRACT -- "Ambiguous Rules" --> CLARIFY
+    EXTRACT -- "Valid Rules" --> ELIG[Deterministic Eligibility Engine: Student DB / Master Sheet]
+    ELIG --> MEM[Scoped Long-Term Memory Lookup]
+    MEM --> PLAN[Custom Gemini Planner + Plan Validator]
+    PLAN --> LOOP[Persistent Agent Loop & State Machine]
+    LOOP --> GW{Tool Gateway Checkpoint}
+    GW -- "read / internal_write" --> TOOLS[Mock or Live Gmail / Sheets / Calendar / Telegram]
+    GW -- "external_send without approval" --> PAUSE[Pause Run + Single-Use SHA-256 Approval]
+    PAUSE --> COORD[Coordinator Review: Approve / Edit / Reject]
+    COORD -- "Edit + Confirm" --> MEMSAVE[Save Scoped Memory]
+    COORD -- "Approve" --> GW
+    GW --> AUDIT[PII-Masked MongoDB AuditEvent + ToolExecution Idempotency]
+    AUDIT --> UI[React + Vite + Tailwind Dashboard]
 ```
 
-## Autonomous Agent Loop, Approvals, Background Jobs & Memory (Phases 5–8)
+---
 
-- **Agent Loop & Plan Validation** (`backend/src/agent/planner.js`, `planValidator.js`, `loop.js`):
-  - State machine persisted in MongoDB after every transition/step: `queued`, `understanding`, `planning`, `executing`, `awaiting_approval`, `needs_clarification`, `completed`, `failed`, `cancelled`.
-  - Every tool call routes strictly through `executeTool()` in `backend/src/tools/gateway.js`.
-  - Interrupted runs automatically recover on startup via `resumePendingRuns()` with atomic worker leases (`lockOwner` / `lockExpiresAt`) and `ToolExecution` idempotency.
-- **Human Approval Flow** (`backend/src/services/approvalService.js`, `routes/approvals.js`, `routes/telegramWebhook.js`, `integrations/telegramBot.js`):
-  - REST endpoints: `GET /api/approvals`, `GET /api/approvals/:id`, `POST /api/approvals/:id/approve`, `POST /api/approvals/:id/edit` (preview diff without sending), `POST /api/approvals/:id/reject`.
-  - Telegram callback buttons (`POST /api/telegram/webhook` or `getUpdates` polling when `TELEGRAM_MODE=live` and `TELEGRAM_POLLING_ENABLED=true`) authenticate `TELEGRAM_COORDINATOR_CHAT_ID` and deduplicate `callback_query.id`.
-- **Background Runner & Reminders** (`backend/src/jobs/scheduler.js`, `agenda.js`):
-  - `node-cron` Gmail polling (`GMAIL_POLL_CRON`) with `BACKGROUND_POLLING_ENABLED`, sender/subject filtering (`ALLOWED_CIRCULAR_SENDERS`, `ALLOWED_CIRCULAR_SUBJECT_KEYWORDS`), and atomic `gmailMessageId` duplicate prevention.
-  - Persistent MongoDB-backed `Agenda` (`@agendajs/mongo-backend`) reminder jobs (`REMINDER_HOURS_BEFORE_DEADLINE`) read tracker registration statuses via `executeTool('sheets.readTrackerRows')`, skip registered students, and always require fresh human approval before sending reminders.
-- **Long-Term Scoped Memory** (`backend/src/memory/memoryService.js`, `routes/memories.js`):
-  - REST endpoints: `GET /api/memories`, `GET /api/memories/:id`, `POST /api/memories` (requires `confirmed: true`), `PATCH /api/memories/:id`, `POST /api/memories/:id/deactivate`, `POST /api/memories/:id/reactivate`.
-  - Supports `global`, `branch_normalization`, `company_rule` (strictly isolated per company), `tone`, and `circular_correction`, recording `memory_applied` audit events cleanly without PII.
+## Tech Stack
+
+- **Backend**: Node.js 20+, Express 5, Mongoose 8, MongoDB Atlas (`mongodb-memory-server` in tests/eval)
+- **AI**: Google Gemini via `@google/genai` (configurable `GEMINI_MODEL`, bounded exponential-backoff retries on 429/503/timeouts, JSON schema + Zod validation)
+- **Agent Loop**: Custom deterministic state machine & planner (`Understand -> Plan -> Validate -> Execute -> Observe -> Continue`), no LangChain/LangGraph
+- **Scheduling**: `node-cron` (Gmail polling) + `agenda` (`@agendajs/mongo-backend` for deadline reminders, off by default unless `SCHEDULER_ENABLED=true`)
+- **Workspace Integrations**: `googleapis` (Gmail readonly+send, Sheets, Calendar events), Telegram Bot HTTP API (`fetch`), `pdf-parse` (v1.1.1)
+- **Frontend**: React 19, Vite, Tailwind CSS v3 (polling REST dashboard)
+- **Validation, Logging & Testing**: Zod, Pino, Vitest, Supertest
+
+---
+
+## Project Structure
+
+- `package.json` — Root workspace scripts (`dev:backend`, `dev:frontend`, `build:client`, `seed`, `demo:reset`, `eval`, `test`)
+- `.env.example` — Safe environment template (placeholders only)
+- `backend/` — Express API, agent loop, planner, Shield, PII masker, tool gateway, mock/live integrations, Agenda scheduler, scripts, Vitest suites (`tests/phase1.test.js` through `tests/phase12.test.js`)
+- `client/` — React + Vite + Tailwind coordinator dashboard (Overview, Runs list, Run detail timeline, Approvals diff & "Remember this?", Memory manager, Policies)
+- `evidence/` — Timestamped evaluation JSON reports generated by `npm run eval` and `npm run eval:extraction`
+
+---
+
+## Setup Instructions
+
+### 1. Prerequisites
+
+- **Node.js 20+** and **npm**
+- A **MongoDB Atlas** cluster (or local MongoDB URI)
+- For live integrations (`TOOL_MODE=live`, `LLM_MODE=live`, `TELEGRAM_MODE=live`):
+  - A **Google Cloud** project with Gmail API, Google Sheets API, and Google Calendar API enabled
+  - A **Google Gemini API key** from Google AI Studio
+  - A **Telegram Bot token** from `@BotFather` and your numeric coordinator chat ID
+
+### 2. Install Dependencies & Environment
+
+```bash
+npm run install:all
+cp .env.example backend/.env
+```
+
+Fill in `backend/.env` with your real values. **Never commit `.env` or `backend/.secrets/` files.**
+
+### 3. Google Cloud OAuth Setup (Live Mode Only)
+
+1. In Google Cloud Console -> **APIs & Services -> Credentials**, create an **OAuth 2.0 Client ID** (Web application).
+2. Add Authorized Redirect URI: `http://localhost:4000/oauth2callback` (matching `GOOGLE_REDIRECT_URI`).
+3. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `backend/.env`.
+4. Ensure port `4000` is free (stop `npm run dev` first), then run:
+   ```bash
+   npm run google:auth --prefix backend
+   ```
+   This requests only the 4 minimum scopes (`gmail.readonly`, `gmail.send`, `spreadsheets`, `calendar.events`) and writes the token to gitignored `backend/.secrets/google-token.json`.
+5. Export the 60 seeded synthetic students to your master sheet:
+   ```bash
+   npm run sheets:export-students --prefix backend
+   ```
+
+### 4. Telegram Bot Setup (Optional; Mock Mode Default)
+
+1. Message `@BotFather` on Telegram -> `/newbot` to obtain `TELEGRAM_BOT_TOKEN`.
+2. Obtain your numeric `TELEGRAM_COORDINATOR_CHAT_ID` (e.g. via `@userinfobot`).
+3. Set `TELEGRAM_MODE=live` in `backend/.env` when ready to receive real approval buttons/notifications. Otherwise leave `TELEGRAM_MODE=mock`.
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `NODE_ENV` | `development` | Runtime environment (`development`, `test`, `production`) |
+| `PORT` | `4000` | Backend HTTP port |
+| `TOOL_MODE` | `mock` | `mock` (MockOutbox/MongoDB) or `live` (Google Workspace APIs) |
+| `TELEGRAM_MODE` | `mock` | `mock` or `live` (independent from `TOOL_MODE`) |
+| `LLM_MODE` | `mock` | `mock` (deterministic fixtures) or `live` (`@google/genai`) |
+| `LOG_LEVEL` | `info` | Pino log verbosity |
+| `MONGODB_URI` | placeholder | MongoDB Atlas connection string |
+| `MONGODB_DB_NAME` | `placementpilot` | Explicit dev database name (never `"test"`) |
+| `MONGODB_TEST_URI` | `""` | Optional isolated test DB URI; uses `mongodb-memory-server` if empty |
+| `GEMINI_API_KEY` | placeholder | Required when `LLM_MODE=live` |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model ID for classification, extraction, Shield, planning |
+| `LLM_TIMEOUT_MS` | `45000` | Per-attempt Gemini API timeout in ms |
+| `MAX_RECIPIENTS` | `100` | Maximum recipients allowed per `gmail.sendEmail` step |
+| `MAX_STEPS_PER_RUN` | `15` | Distinct `stepId` limit enforced by gateway |
+| `MAX_LLM_CALLS_PER_RUN` | `10` | Per-run LLM call cap |
+| `RUN_LOCK_TTL_MS` | `120000` | Atomic worker lease duration per run |
+| `SEED_EMAIL_BASE` | `placement.test@example.com` | Base email used for `+alias` synthetic student emails |
+| `LIVE_SEND_ALLOWED_PATTERN` | `placement.test+*@example.com` | Glob safety fence restricting live recipients |
+| `GOOGLE_CLIENT_ID` | placeholder | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | placeholder | Google OAuth client secret |
+| `GOOGLE_REDIRECT_URI` | `http://localhost:4000/oauth2callback` | OAuth callback endpoint |
+| `GOOGLE_REFRESH_TOKEN` | `""` | Optional token override; falls back to `backend/.secrets/google-token.json` |
+| `GOOGLE_MASTER_SHEET_ID` | placeholder | Google Sheet ID holding the student master roster |
+| `GOOGLE_MASTER_SHEET_RANGE` | `Students!A1:Z` | Master sheet range |
+| `GOOGLE_CALENDAR_ID` | `primary` | Target Google Calendar ID |
+| `GMAIL_POLL_QUERY` | `is:unread subject:(placement OR recruitment OR hiring OR drive)` | Gmail search filter for circulars |
+| `TELEGRAM_BOT_TOKEN` | placeholder | Required only when `TELEGRAM_MODE=live` |
+| `TELEGRAM_COORDINATOR_CHAT_ID` | `""` | Authorized coordinator Telegram user/chat ID |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | Strict CORS allow-origin for Vite dashboard |
+| `MANUAL_MINUTES_PER_CIRCULAR` | `25` | Baseline used to calculate estimated coordinator hours saved |
+| `SCHEDULER_ENABLED` | `false` | Master switch for Agenda & `node-cron` background loops |
+| `APPROVAL_TTL_MS` | `172800000` | Approval validity window (48h default) |
+| `REMINDER_HOURS_BEFORE_DEADLINE` | `24` | Lead time before deadline for reminder job scheduling |
+| `ALLOWED_CIRCULAR_SENDERS` | `""` | Optional comma-separated sender allowlist for polling |
+| `ALLOWED_CIRCULAR_SUBJECT_KEYWORDS` | `placement,recruitment,hiring,drive,campus,internship` | Subject keywords checked by Gmail background poller |
+| `BACKGROUND_POLLING_ENABLED` | `false` | Enable `node-cron` Gmail polling when scheduler starts |
+| `TELEGRAM_POLLING_ENABLED` | `false` | Enable Telegram `getUpdates` polling when in live mode |
+| `GMAIL_POLL_CRON` | `*/2 * * * *` | Polling cron schedule |
+
+---
+
+## Mock vs Live Modes
+
+- **Mock Mode (`TOOL_MODE=mock`, `LLM_MODE=mock`, `TELEGRAM_MODE=mock`)**: Runs completely offline using fixture LLM outputs, synthetic seeded MongoDB students, and `MockOutbox` persistence so automated tests and hackathon demos never contact real students or burn API quota.
+- **Live Mode (`TOOL_MODE=live`, `LLM_MODE=live`)**: Uses `@google/genai` and live Google Workspace APIs, while `LIVE_SEND_ALLOWED_PATTERN` and the master-sheet recipient allowlist prevent emailing unintended external addresses.
+- **Important Evaluation Note**: `npm run eval` executes in **`LLM_MODE=mock` using deterministic fixtures and does NOT measure live Gemini model accuracy**. Live extraction accuracy must be measured separately with:
+  ```bash
+  LLM_MODE=live npm run eval:extraction --prefix backend
+  ```
+  You can print this reminder anytime via `npm run eval:live-note --prefix backend`.
+
+---
+
+## Running Tests, Eval & Demo
+
+### 1. Run Full Test Suite (Offline Mock + MongoMemoryServer)
+
+```bash
+npm test
+```
+
+Vitest enforces `MONGODB_DB_NAME=placementpilot_test` and mock mode flags automatically without modifying your `.env`.
+
+### 2. Run Full Pipeline Evaluation
+
+```bash
+npm run eval --prefix backend
+```
+
+Runs all 15 sample circulars through Shield, extraction, deterministic eligibility, planning, tool execution, approval resume/replay, and idempotency verification, saving a PII-free report to `evidence/eval-<timestamp>.json`.
+
+### 3. Reset & Prepare Demo Environment
+
+```bash
+npm run demo:reset
+```
+
+Refuses non-dev databases (`NODE_ENV=production` or any `dbName !== "placementpilot"`), clears stale runs/audits/approvals/memories/outbox records, reseeds 60 synthetic students + 15 pending sample circulars, and stages `sample-clean-01-nimbus` for immediate mock demo execution.
+
+### 4. Start Dashboard + Backend
+
+Terminal 1:
+```bash
+npm run dev:backend
+```
+
+Terminal 2:
+```bash
+npm run dev:frontend
+```
+
+Open `http://localhost:5173`, trigger a circular from **Overview**, inspect its timeline in **Runs**, and Approve/Edit/Reject pending email batches in **Approvals**.
+
+---
+
+## How Safety Works
+
+1. **Single Gateway Checkpoint (`executeTool`)**: Every tool invocation (reads, internal writes, external sends, and scheduled reminders) MUST pass through `backend/src/tools/gateway.js`. There are zero direct Gmail/Sheets/Calendar bypass paths in the agent loop.
+2. **Single-Use Payload-Bound Approvals**: `external_send` tools are blocked unless an `Approval` record is `"approved"` with a matching SHA-256 `approvedPayloadHash` over `(runId, stepId, toolName, subject, bodyTemplate, sorted-normalized recipients)` and atomically consumed (`pending -> approved -> consumed`). Edited emails require explicit re-confirmation; timed-out sends never auto-retry without fresh approval.
+3. **Recipient Allowlist + Send Pattern Fence**: Recipients must exist in the student roster (MongoDB in mock mode, master Google Sheet in live mode), stay within `MAX_RECIPIENTS`, and match `LIVE_SEND_ALLOWED_PATTERN` in live mode.
+4. **Two-Layer Shield Prompt-Injection Defense**: Every incoming email + extracted PDF text is wrapped in `<UNTRUSTED_CIRCULAR_DATA>` delimiters and inspected BEFORE extraction by (1) deterministic regex/heuristics (zero-width characters, base64 payloads, override attempts, bulk data exfiltration) and (2) a separate Gemini classifier. Suspicious circulars halt immediately at `needs_clarification` with zero write/send tools executed.
+5. **Deterministic Eligibility Engine**: Rules come from Gemini with Zod schemas, but eligibility evaluation (`backend/src/engine/eligibility.js`) is 100% deterministic code with inclusive boundary checks, explicit `needs_review` for missing data, empty-branch safeguards, and no LLM conversion of CGPA/percentages.
+6. **PII Masking & Auditability**: `backend/src/services/piiMasker.js` masks emails and phone numbers across Pino logs, `AuditEvent` records, `MockOutbox`, and `/api/runs/:id/export` while preserving structural IDs (`runId`, `stepId`, `rollNo`).
+7. **Idempotency & Concurrency Leases**: `ToolExecution` enforces a unique `(runId, stepId, toolName)` compound index; `Circular` uses atomic claim semantics (`pollerClaimedAt`); `Run` acquires atomic `lockOwner` leases (`lockExpiresAt`) so restarts never duplicate emails or run two workers concurrently.
+
+---
+
+## Implemented vs Future Work
+
+| Capability | Status | Notes |
+| --- | --- | --- |
+| Full Agent Loop + Restart Recovery | **Implemented** | Resumes safe incomplete runs on startup without re-sending consumed emails |
+| Tool Gateway, Idempotency & Payload-Bound Approvals | **Implemented** | Enforced across REST, Telegram callback checks, and reminder batches |
+| Two-Layer Prompt-Injection Shield + PII Masking | **Implemented** | Verified `2/2` injection detection and `0` false positives across 15 circulars |
+| Deterministic Eligibility + Branch Normalizer | **Implemented** | Handles 12th-or-Diploma, arrears history, missing data, unmapped branches |
+| Scoped Long-Term Memory | **Implemented** | Saves coordinator edits only on confirmation; logs `memory_applied` audit trail |
+| Gmail / Sheets / Calendar Live Integrations + OAuth CLI | **Implemented** | Verified with mocked HTTP tests and standalone check scripts |
+| Telegram Live Polling & Interactive Inline Buttons | **Implemented (Code)** | Live `fetch` client & auth checks implemented; tested under `TELEGRAM_MODE=mock` |
+| React + Vite + Tailwind Dashboard | **Implemented** | All 6 views with polling, diff preview, memory editor, and timeline replay |
+| Multi-Coordinator RBAC & SSO | **Future Work** | Currently single authorized coordinator ID |
+| WhatsApp / Slack Channels | **Future Work** | Architecture supports adding channels behind `Approval` & gateway |
+
+---
+
+## Known Limitations
+
+- **Live Gemini Availability**: Live calls (`LLM_MODE=live`) are subject to transient Gemini 503/429 spikes; `src/agent/llm.js` bounds retries (`3` attempts with exponential backoff) and returns structured errors rather than silently switching to mock mode.
+- **Google OAuth Testing Mode**: Unverified Google Cloud OAuth apps in Testing mode restrict sign-in to listed Test Users and issue refresh tokens that expire after 7 days.
+- **Telegram Live Bot Testing**: `TELEGRAM_MODE=live` is implemented and unit-tested against mocked HTTP, but end-to-end live polling was deferred to `TELEGRAM_MODE=mock` in local testing because no phone client was paired during development.
+
+---
+
+## Dashboard Screenshots
+
+- Overview Metrics & Live Trigger: `![Dashboard Overview](docs/screenshots/overview.png)`
+- Run Detail & Step-by-Step Audit Replay: `![Run Detail Timeline](docs/screenshots/run-detail.png)`
+- Pending Approvals Diff & Scoped Memory Prompt: `![Approvals Diff View](docs/screenshots/approvals.png)`
+- Scoped Long-Term Memory Manager: `![Memory Manager](docs/screenshots/memory.png)`
+
+---
+
+## Library Credits
+
+- [@google/genai](https://www.npmjs.com/package/@google/genai) — Official Google Gemini SDK
+- [Express](https://expressjs.com/) — HTTP API server
+- [Mongoose](https://mongoosejs.com/) & [MongoDB](https://www.mongodb.com/) — Schema modeling and persistence
+- [Zod](https://zod.dev/) — Environment, schema, and tool argument validation
+- [Agenda](https://github.com/agenda/agenda) & [node-cron](https://www.npmjs.com/package/node-cron) — Scheduled reminder jobs and background polling
+- [googleapis](https://github.com/googleapis/google-api-nodejs-client) — Gmail, Google Sheets, and Google Calendar integrations
+- [pdf-parse](https://www.npmjs.com/package/pdf-parse) — PDF attachment text extraction
+- [Pino](https://getpino.io/) — Structured JSON logging
+- [React](https://react.dev/), [Vite](https://vite.dev/), and [Tailwind CSS](https://tailwindcss.com/) — Coordinator dashboard UI
+- [Vitest](https://vitest.dev/), [Supertest](https://github.com/ladjs/supertest), and [mongodb-memory-server](https://github.com/typegoose/mongodb-memory-server) — Isolated automated testing
