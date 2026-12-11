@@ -4,6 +4,11 @@ Autonomous campus placement-circular autopilot built for the **Vlinder "Beyond t
 
 PlacementPilot watches incoming placement circulars, defends against prompt injection, extracts structured eligibility rules with Google Gemini, deterministically computes eligible students (never via LLM), creates Google Sheets trackers & Calendar events, pauses for coordinator approval via Dashboard / Telegram before sending emails, learns scoped long-term preferences from coordinator edits, schedules deadline reminders via MongoDB-backed Agenda jobs, and records a PII-masked, replayable audit timeline.
 
+- **Problem**: College placement coordinators manually read messy email circulars & PDFs, filter spreadsheets by CGPA/branch/arrears, set up registration trackers & calendar reminders, and risk emailing ineligible students or falling for untrusted email text.
+- **Solution**: PlacementPilot automates the end-to-end circular workflow behind a strict gateway checkpoint, deterministic eligibility evaluator, two-layer prompt-injection Shield, scoped long-term memory, and human-in-the-loop approval flow (with full audit replay).
+
+> See [docs/DEMO.md](docs/DEMO.md) for the click-by-click 3-minute live demo script.
+
 ---
 
 ## Architecture Diagram
@@ -66,11 +71,12 @@ flowchart TD
 ### 2. Install Dependencies & Environment
 
 ```bash
-npm run install:all
-cp .env.example backend/.env
+cd backend && npm install
+cd ../client && npm install
+cp ../.env.example .env
 ```
 
-Fill in `backend/.env` with your real values. **Never commit `.env` or `backend/.secrets/` files.**
+Fill in `backend/.env` with your real values (including a random 32+ char `JWT_SECRET`). **Never commit `.env` or `backend/.secrets/` files.**
 
 ### 3. Google Cloud OAuth Setup (Live Mode Only)
 
@@ -92,6 +98,22 @@ Fill in `backend/.env` with your real values. **Never commit `.env` or `backend/
 1. Message `@BotFather` on Telegram -> `/newbot` to obtain `TELEGRAM_BOT_TOKEN`.
 2. Obtain your numeric `TELEGRAM_COORDINATOR_CHAT_ID` (e.g. via `@userinfobot`).
 3. Set `TELEGRAM_MODE=live` in `backend/.env` when ready to receive real approval buttons/notifications. Otherwise leave `TELEGRAM_MODE=mock`.
+
+### 5. Create Coordinator / Viewer Accounts (Authentication)
+
+All `/api/*` endpoints (except `POST /api/auth/login` and public `GET /health`) require an httpOnly `SameSite=Strict` JWT session cookie (`8h` expiry, rate-limited to 5 failed attempts per 15 minutes per IP + email).
+
+1. Set a random `JWT_SECRET` (>= 32 characters) in `backend/.env`.
+2. Provision your coordinator account interactively (password input hidden, minimum 10 characters, bcrypt cost 12):
+   ```bash
+   npm run create:coordinator
+   ```
+   Pass `--viewer` to create a read-only viewer account, or `--force` on non-dev databases.
+
+| Role | Read Dashboard / Runs / Audits / Policies | Trigger Runs, Approve/Edit/Reject, Edit/Deactivate Memory |
+| --- | --- | --- |
+| `coordinator` | Yes | Yes |
+| `viewer` | Yes | Blocked (`403 Forbidden`, action controls hidden) |
 
 ---
 
@@ -127,7 +149,8 @@ Fill in `backend/.env` with your real values. **Never commit `.env` or `backend/
 | `GMAIL_POLL_QUERY` | `is:unread subject:(placement OR recruitment OR hiring OR drive)` | Gmail search filter for circulars |
 | `TELEGRAM_BOT_TOKEN` | placeholder | Required only when `TELEGRAM_MODE=live` |
 | `TELEGRAM_COORDINATOR_CHAT_ID` | `""` | Authorized coordinator Telegram user/chat ID |
-| `FRONTEND_ORIGIN` | `http://localhost:5173` | Strict CORS allow-origin for Vite dashboard |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | Strict CORS allow-origin (with `credentials: true`) for Vite dashboard |
+| `JWT_SECRET` | placeholder | Required >= 32-char secret used to sign 8h httpOnly session cookies |
 | `MANUAL_MINUTES_PER_CIRCULAR` | `25` | Baseline used to calculate estimated coordinator hours saved |
 | `SCHEDULER_ENABLED` | `false` | Master switch for Agenda & `node-cron` background loops |
 | `APPROVAL_TTL_MS` | `172800000` | Approval validity window (48h default) |
@@ -178,7 +201,15 @@ npm run demo:reset
 
 Refuses non-dev databases (`NODE_ENV=production` or any `dbName !== "placementpilot"`), clears stale runs/audits/approvals/memories/outbox records, reseeds 60 synthetic students + 15 pending sample circulars, and stages `sample-clean-01-nimbus` for immediate mock demo execution.
 
-### 4. Start Dashboard + Backend
+### 4. Run End-to-End 7-Scenario Suite (`demo:e2e`)
+
+```bash
+npm run demo:e2e
+```
+
+Refuses non-dev DBs, resets and reseeds `placementpilot`, runs clean run + approval + single-use replay rejection + edit/remember/memory applied + ambiguous pause + both prompt-injection Shield catches + crash restart recovery + PII leak scan, prints a PASS/FAIL table, and writes `evidence/e2e-<timestamp>.json`.
+
+### 5. Start Dashboard + Backend
 
 Terminal 1:
 ```bash
@@ -217,17 +248,18 @@ Open `http://localhost:5173`, trigger a circular from **Overview**, inspect its 
 | Scoped Long-Term Memory | **Implemented** | Saves coordinator edits only on confirmation; logs `memory_applied` audit trail |
 | Gmail / Sheets / Calendar Live Integrations + OAuth CLI | **Implemented** | Verified with mocked HTTP tests and standalone check scripts |
 | Telegram Live Polling & Interactive Inline Buttons | **Implemented (Code)** | Live `fetch` client & auth checks implemented; tested under `TELEGRAM_MODE=mock` |
-| React + Vite + Tailwind Dashboard | **Implemented** | All 6 views with polling, diff preview, memory editor, and timeline replay |
-| Multi-Coordinator RBAC & SSO | **Future Work** | Currently single authorized coordinator ID |
-| WhatsApp / Slack Channels | **Future Work** | Architecture supports adding channels behind `Approval` & gateway |
+| React + Vite + Tailwind Dashboard | **Implemented** | Login page, role-gated views, polling, diff preview, memory editor, timeline replay |
+| Coordinator Login & RBAC (`coordinator` / `viewer`) | **Implemented** | bcrypt cost 12, 8h httpOnly `SameSite=Strict` JWT cookie, rate-limited login, audit attribution |
+| SSO (SAML / OIDC) & WhatsApp / Slack Channels | **Future Work** | Architecture supports adding external IdPs or notification channels behind `Approval` & gateway |
 
 ---
 
 ## Known Limitations
 
-- **Live Gemini Availability**: Live calls (`LLM_MODE=live`) are subject to transient Gemini 503/429 spikes; `src/agent/llm.js` bounds retries (`3` attempts with exponential backoff) and returns structured errors rather than silently switching to mock mode.
+- **Live Gemini Availability & Evaluation Scope**: Live calls (`LLM_MODE=live`) are subject to transient Gemini 503/429 spikes; `src/agent/llm.js` bounds retries (`3` attempts with exponential backoff) and returns structured errors rather than silently switching to mock mode. Live Gemini 503 handling was verified in mocked unit tests and not end-to-end against sustained live 503 traffic.
 - **Google OAuth Testing Mode**: Unverified Google Cloud OAuth apps in Testing mode restrict sign-in to listed Test Users and issue refresh tokens that expire after 7 days.
-- **Telegram Live Bot Testing**: `TELEGRAM_MODE=live` is implemented and unit-tested against mocked HTTP, but end-to-end live polling was deferred to `TELEGRAM_MODE=mock` in local testing because no phone client was paired during development.
+- **Telegram Live Bot Testing**: `TELEGRAM_MODE=live` is implemented and unit-tested against mocked HTTP, but end-to-end live polling was deferred to `TELEGRAM_MODE=mock` locally because no paired phone client was used during development.
+- **Git History Grouping**: Phases 4–8 were committed together in commit `8362d61` in git history, whereas Phases 1, 3, and 9–14 are tracked as per-phase commits/tags.
 
 ---
 
@@ -246,9 +278,11 @@ Open `http://localhost:5173`, trigger a circular from **Overview**, inspect its 
 - [Express](https://expressjs.com/) — HTTP API server
 - [Mongoose](https://mongoosejs.com/) & [MongoDB](https://www.mongodb.com/) — Schema modeling and persistence
 - [Zod](https://zod.dev/) — Environment, schema, and tool argument validation
+- [bcryptjs](https://www.npmjs.com/package/bcryptjs), [jsonwebtoken](https://www.npmjs.com/package/jsonwebtoken), [cookie-parser](https://www.npmjs.com/package/cookie-parser), & [express-rate-limit](https://www.npmjs.com/package/express-rate-limit) — Password hashing, cookie-based JWT auth, and login rate limiting
 - [Agenda](https://github.com/agenda/agenda) & [node-cron](https://www.npmjs.com/package/node-cron) — Scheduled reminder jobs and background polling
 - [googleapis](https://github.com/googleapis/google-api-nodejs-client) — Gmail, Google Sheets, and Google Calendar integrations
 - [pdf-parse](https://www.npmjs.com/package/pdf-parse) — PDF attachment text extraction
 - [Pino](https://getpino.io/) — Structured JSON logging
 - [React](https://react.dev/), [Vite](https://vite.dev/), and [Tailwind CSS](https://tailwindcss.com/) — Coordinator dashboard UI
 - [Vitest](https://vitest.dev/), [Supertest](https://github.com/ladjs/supertest), and [mongodb-memory-server](https://github.com/typegoose/mongodb-memory-server) — Isolated automated testing
+- **Google Antigravity** — AI coding assistant used to design, scaffold, test, and verify PlacementPilot across Phases 0–14

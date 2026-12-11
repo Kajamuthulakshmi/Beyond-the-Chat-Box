@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/PageState.jsx';
 import { StatusBadge } from '../components/StatusBadge.jsx';
 
-export function OverviewPage({ onOpenRun, onNavigate }) {
+export function OverviewPage({ onOpenRun, onNavigate, canWrite = true }) {
   const [overview, setOverview] = useState(null);
   const [circulars, setCirculars] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -65,7 +65,31 @@ export function OverviewPage({ onOpenRun, onNavigate }) {
   ];
 
   const evalSummary = overview.latestEval;
-  const pendingCirculars = circulars.filter((c) => c.status === 'pending').slice(0, 6);
+  const pendingCirculars = circulars.filter((c) => c.status === 'pending');
+
+  const CATEGORY_GROUPS = [
+    { key: 'clean', label: 'Clean Circulars', match: (c) => c.sampleCategory === 'clean' },
+    { key: 'messy', label: 'Messy Formatting', match: (c) => c.sampleCategory === 'messy' },
+    { key: 'pdf', label: 'PDF Attachments', match: (c) => c.sampleCategory === 'pdf' },
+    { key: 'ambiguous', label: 'Ambiguous Rules', match: (c) => c.sampleCategory === 'ambiguous' },
+    {
+      key: 'injection',
+      label: 'Prompt Injection Tests',
+      match: (c) => c.sampleCategory === 'prompt_injection'
+    },
+    {
+      key: 'other',
+      label: 'Incoming Circulars',
+      match: (c) =>
+        !['clean', 'messy', 'pdf', 'ambiguous', 'prompt_injection'].includes(c.sampleCategory)
+    }
+  ];
+  const groupedPending = CATEGORY_GROUPS.map((g) => ({
+    ...g,
+    items: pendingCirculars
+      .filter(g.match)
+      .sort((a, b) => String(a.gmailMessageId).localeCompare(String(b.gmailMessageId)))
+  })).filter((g) => g.items.length > 0);
 
   return (
     <div className="space-y-6">
@@ -105,16 +129,23 @@ export function OverviewPage({ onOpenRun, onNavigate }) {
                   <span className="font-mono text-slate-800">{evalSummary.model}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400">Field Accuracy:</span>{' '}
+                  <span className="text-slate-400">
+                    Extraction ({evalSummary.mode === 'mock' ? 'MOCK' : 'LIVE'}):
+                  </span>{' '}
                   <span className="font-semibold text-slate-800">
-                    {evalSummary.summary?.fieldAccuracyPct ?? 'N/A'}%
+                    {evalSummary.summary?.extractionAccuracyPct ??
+                      evalSummary.summary?.fieldAccuracyPct ??
+                      'N/A'}
+                    %
                   </span>
                 </div>
                 <div>
                   <span className="text-slate-400">Eligible Match:</span>{' '}
                   <span className="font-semibold text-slate-800">
                     {evalSummary.summary?.eligibleCountMatches ?? 'N/A'} /{' '}
-                    {evalSummary.summary?.totalCirculars ?? 'N/A'}
+                    {evalSummary.summary?.eligibleCountTotal ??
+                      evalSummary.summary?.totalCirculars ??
+                      'N/A'}
                   </span>
                 </div>
                 <div>
@@ -134,7 +165,9 @@ export function OverviewPage({ onOpenRun, onNavigate }) {
 
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-slate-900">Pending Sample Circulars</h2>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Pending Sample Circulars ({pendingCirculars.length})
+            </h2>
             <button
               type="button"
               onClick={() => onNavigate('runs')}
@@ -149,26 +182,40 @@ export function OverviewPage({ onOpenRun, onNavigate }) {
               description="Seed sample circulars or poll Gmail to ingest a new placement circular."
             />
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {pendingCirculars.map((c) => (
-                <li key={c._id} className="py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-slate-800 truncate">{c.subject}</p>
-                    <p className="text-[11px] text-slate-400">
-                      {c.sampleCategory || 'circular'} · {c.gmailMessageId}
-                    </p>
+            <div className="space-y-4 max-h-[32rem] overflow-y-auto pr-1">
+              {groupedPending.map((group) => (
+                <div key={group.key} className="space-y-1.5">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {group.key} — {group.label}
+                    </span>
+                    <span className="text-[11px] text-slate-400">{group.items.length}</span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={triggeringId === c._id}
-                    onClick={() => handleTrigger(c._id)}
-                    className="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    {triggeringId === c._id ? 'Running...' : 'Run Agent'}
-                  </button>
-                </li>
+                  <ul className="divide-y divide-slate-100">
+                    {group.items.map((c) => (
+                      <li key={c._id} className="py-2 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-slate-800 truncate">{c.subject}</p>
+                          <p className="text-[11px] text-slate-400 font-mono truncate">
+                            {c.gmailMessageId}
+                          </p>
+                        </div>
+                        {canWrite && (
+                          <button
+                            type="button"
+                            disabled={triggeringId === c._id}
+                            onClick={() => handleTrigger(c._id)}
+                            className="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            {triggeringId === c._id ? 'Running...' : 'Run Agent'}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </div>
       </div>

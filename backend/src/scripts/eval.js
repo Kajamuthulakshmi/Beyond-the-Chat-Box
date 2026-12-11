@@ -2,11 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
-import { assertTestDatabase } from '../config/db.js';
-import { env } from '../config/env.js';
-import { executeCircularRun } from '../agent/loop.js';
-import { evaluateAll } from '../engine/eligibility.js';
-import {
+
+// Provide a mock-only JWT_SECRET before env validation loads ONLY when invoked as standalone offline eval
+const isDirectCli =
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isDirectCli && !process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = 'eval-mock-only-non-server-jwt-secret-32chars';
+}
+
+const { assertTestDatabase } = await import('../config/db.js');
+const { env } = await import('../config/env.js');
+const { executeCircularRun } = await import('../agent/loop.js');
+const { evaluateAll } = await import('../engine/eligibility.js');
+const {
   Approval,
   AuditEvent,
   Circular,
@@ -16,11 +24,11 @@ import {
   Run,
   Student,
   ToolExecution
-} from '../models/index.js';
-import { approveApproval } from '../services/approvalService.js';
-import { maskPii } from '../services/piiMasker.js';
-import { executeTool } from '../tools/gateway.js';
-import { seedCollections } from './seed.js';
+} = await import('../models/index.js');
+const { approveApproval } = await import('../services/approvalService.js');
+const { maskPii } = await import('../services/piiMasker.js');
+const { executeTool } = await import('../tools/gateway.js');
+const { seedCollections } = await import('./seed.js');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const EVIDENCE_DIR = path.resolve(__dirname, '../../../evidence');
@@ -136,7 +144,6 @@ export async function runFullEval({
       let approvalVerified = 'N/A';
       let idempotencyVerified = 'N/A';
 
-      // Verify approval resume + single-use replay rejection + tool idempotency
       if (finalRun?.status === 'awaiting_approval') {
         approvalChecksTotal++;
         const pendingApproval = await Approval.findOne({
@@ -183,7 +190,6 @@ export async function runFullEval({
             approvalVerified = 'fail';
           }
 
-          // Check gateway step idempotency on an already-executed internal_write tool
           const firstPlanStep = Array.isArray(finalRun?.plan) ? finalRun.plan[0] : null;
           if (firstPlanStep && firstPlanStep.toolName === 'sheets.createTrackerTab') {
             const stepIdStr = String(firstPlanStep.stepIndex ?? firstPlanStep.stepId ?? 0);
@@ -257,9 +263,6 @@ export async function runFullEval({
           totalCorrectFields += fieldsCorrect;
           ambiguitiesActual = Array.isArray(extracted.ambiguities) ? extracted.ambiguities.length : 0;
 
-          // Use run's computed summary if eligibility step ran (totalStudents > 0);
-          // ambiguous circulars pause at needs_clarification before sheets.readStudents,
-          // so run the deterministic evaluator on extracted rules to verify count parity.
           if ((finalRun?.eligibilitySummary?.totalStudents || 0) > 0) {
             actualEligibleCount = finalRun.eligibilitySummary.eligibleCount;
           } else {
@@ -386,10 +389,7 @@ export function printFullEvalTable({ report, evidencePath }) {
   }
 }
 
-const isDirectRun =
-  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isDirectRun) {
+if (isDirectCli) {
   runFullEval()
     .then((out) => {
       printFullEvalTable(out);

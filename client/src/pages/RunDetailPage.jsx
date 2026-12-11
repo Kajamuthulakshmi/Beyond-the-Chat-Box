@@ -5,24 +5,63 @@ import { StatusBadge } from '../components/StatusBadge.jsx';
 
 function getEventHighlight(event) {
   if (event === 'shield_flagged') {
-    return { icon: '🛡️', box: 'border-rose-300 bg-rose-50/70', tag: 'SHIELD' };
+    return {
+      icon: '🛡️',
+      box: 'border-rose-300 bg-rose-50/80 ring-1 ring-rose-200',
+      tag: 'SHIELD FLAGGED',
+      tagCls: 'bg-rose-100 text-rose-800 border-rose-200'
+    };
+  }
+  if (event === 'approval_requested') {
+    return {
+      icon: '✋',
+      box: 'border-amber-300 bg-amber-50/80 ring-1 ring-amber-200',
+      tag: 'APPROVAL REQUESTED',
+      tagCls: 'bg-amber-100 text-amber-800 border-amber-200'
+    };
+  }
+  if (event === 'approval_approved') {
+    return {
+      icon: '✅',
+      box: 'border-emerald-300 bg-emerald-50/80 ring-1 ring-emerald-200',
+      tag: 'APPROVAL APPROVED',
+      tagCls: 'bg-emerald-100 text-emerald-800 border-emerald-200'
+    };
   }
   if (event?.startsWith('approval_')) {
-    return { icon: '✋', box: 'border-amber-300 bg-amber-50/70', tag: 'APPROVAL' };
+    return {
+      icon: '✋',
+      box: 'border-amber-300 bg-amber-50/70',
+      tag: 'APPROVAL',
+      tagCls: 'bg-amber-100 text-amber-800 border-amber-200'
+    };
   }
-  if (event === 'memory_applied' || event === 'memory_saved') {
-    return { icon: '🧠', box: 'border-violet-300 bg-violet-50/70', tag: 'MEMORY' };
+  if (event === 'memory_applied') {
+    return {
+      icon: '🧠',
+      box: 'border-violet-300 bg-violet-50/80 ring-1 ring-violet-200',
+      tag: 'MEMORY APPLIED',
+      tagCls: 'bg-violet-100 text-violet-800 border-violet-200'
+    };
+  }
+  if (event === 'memory_saved') {
+    return {
+      icon: '🧠',
+      box: 'border-violet-200 bg-violet-50/50',
+      tag: 'MEMORY SAVED',
+      tagCls: 'bg-violet-100 text-violet-800 border-violet-200'
+    };
   }
   if (event === 'tool_call_succeeded') {
-    return { icon: '✅', box: 'border-slate-200 bg-white', tag: 'TOOL' };
+    return { icon: '✅', box: 'border-slate-200 bg-white', tag: 'TOOL', tagCls: '' };
   }
   if (event === 'tool_call_failed' || event === 'tool_call_blocked' || event === 'plan_rejected') {
-    return { icon: '⛔', box: 'border-rose-200 bg-rose-50/40', tag: 'BLOCKED' };
+    return { icon: '⛔', box: 'border-rose-200 bg-rose-50/40', tag: 'BLOCKED', tagCls: '' };
   }
   if (event === 'llm_call') {
-    return { icon: '✨', box: 'border-sky-200 bg-sky-50/50', tag: 'LLM' };
+    return { icon: '✨', box: 'border-sky-200 bg-sky-50/50', tag: 'LLM', tagCls: '' };
   }
-  return { icon: '•', box: 'border-slate-200 bg-white', tag: 'STEP' };
+  return { icon: '•', box: 'border-slate-200 bg-white', tag: 'STEP', tagCls: '' };
 }
 
 export function RunDetailPage({ runId, onBack, onOpenApprovals }) {
@@ -150,8 +189,15 @@ export function RunDetailPage({ runId, onBack, onOpenApprovals }) {
               return (
                 <li key={evt._id} className={`border rounded-lg p-3 text-xs ${style.box}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span>{style.icon}</span>
+                      {style.tagCls && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold tracking-wide ${style.tagCls}`}
+                        >
+                          {style.tag}
+                        </span>
+                      )}
                       <span className="font-mono font-semibold text-slate-900">{evt.event}</span>
                       {evt.toolName && (
                         <span className="px-1.5 py-0.5 bg-slate-100 rounded text-[11px] font-mono text-slate-700">
@@ -159,6 +205,11 @@ export function RunDetailPage({ runId, onBack, onOpenApprovals }) {
                         </span>
                       )}
                       <StatusBadge value={evt.status} />
+                      {evt.actorRole && (
+                        <span className="text-[10px] font-mono text-slate-500">
+                          [{evt.actorRole}]
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 text-[11px] text-slate-500">
                       <span>{evt.durationMs ? `${evt.durationMs}ms` : ''}</span>

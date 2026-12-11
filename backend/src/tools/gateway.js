@@ -35,6 +35,38 @@ function fail(code, message, extra = {}) {
   return { ok: false, error: { code, message }, ...extra };
 }
 
+/**
+ * Strip student roster arrays (students, rows, recipients, sent/failed lists)
+ * down to privacy-preserving counts before saving tool args/results into AuditEvent.
+ */
+function summarizeForAudit(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return payload;
+  }
+  const copy = { ...payload };
+  if (Array.isArray(copy.students)) {
+    copy.studentCount = copy.students.length;
+    copy.students = `[${copy.students.length} students redacted]`;
+  }
+  if (Array.isArray(copy.rows)) {
+    copy.rowsCount = copy.rows.length;
+    copy.rows = `[${copy.rows.length} rows redacted]`;
+  }
+  if (Array.isArray(copy.recipients)) {
+    copy.recipientsCount = copy.recipients.length;
+    copy.recipients = `[${copy.recipients.length} recipients redacted]`;
+  }
+  if (Array.isArray(copy.sent)) {
+    copy.sentCount = copy.sentCount ?? copy.sent.length;
+    copy.sent = `[${copy.sent.length} sent entries redacted]`;
+  }
+  if (Array.isArray(copy.failed)) {
+    copy.failedCount = copy.failed.length;
+    copy.failed = copy.failed.map((f) => ({ errorCode: f?.errorCode || 'FAILED' }));
+  }
+  return copy;
+}
+
 function formatZodError(zodError) {
   return zodError.issues
     .map((issue) => {
@@ -144,7 +176,7 @@ export async function executeTool({
         actor,
         payloadHash,
         rationale: message,
-        args: rawArgs,
+        args: summarizeForAudit(rawArgs),
         error: message,
         errorCode: code,
         durationMs: Date.now() - startedAtMs
@@ -440,7 +472,7 @@ export async function executeTool({
       actor,
       payloadHash,
       rationale: `Starting ${toolName} (${tool.riskLevel})`,
-      args: validatedArgs
+      args: summarizeForAudit(validatedArgs)
     });
 
     // Resolve mode per channel (Telegram switches independently on TELEGRAM_MODE)
@@ -549,7 +581,7 @@ export async function executeTool({
           actor,
           payloadHash,
           rationale: partialMsg,
-          result: publicResult,
+          result: summarizeForAudit(publicResult),
           error: partialMsg,
           errorCode: 'PARTIAL_SEND',
           durationMs
@@ -587,7 +619,7 @@ export async function executeTool({
         actor,
         payloadHash,
         rationale: `Completed ${toolName} in ${durationMs}ms`,
-        result: publicResult,
+        result: summarizeForAudit(publicResult),
         durationMs
       });
 

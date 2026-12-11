@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/PageState.jsx';
 import { StatusBadge } from '../components/StatusBadge.jsx';
 
-export function ApprovalsPage({ onOpenRun }) {
+export function ApprovalsPage({ onOpenRun, canWrite = true }) {
   const [approvals, setApprovals] = useState([]);
   const [statusFilter, setStatusFilter] = useState('pending');
   const [loading, setLoading] = useState(true);
@@ -11,6 +11,9 @@ export function ApprovalsPage({ onOpenRun }) {
   const [editingId, setEditingId] = useState('');
   const [editSubject, setEditSubject] = useState('');
   const [editBody, setEditBody] = useState('');
+  const [rememberChecked, setRememberChecked] = useState(false);
+  const [editMemoryScope, setEditMemoryScope] = useState('tone');
+  const [editMemoryContent, setEditMemoryContent] = useState('');
   const [rememberPromptData, setRememberPromptData] = useState(null);
   const [memoryContent, setMemoryContent] = useState('');
   const [memoryScope, setMemoryScope] = useState('tone');
@@ -40,6 +43,9 @@ export function ApprovalsPage({ onOpenRun }) {
     setEditingId(approval._id);
     setEditSubject(active.subject || '');
     setEditBody(active.bodyTemplate || '');
+    setRememberChecked(false);
+    setEditMemoryScope('tone');
+    setEditMemoryContent('');
   }
 
   async function handleSaveEdit(approval) {
@@ -48,15 +54,32 @@ export function ApprovalsPage({ onOpenRun }) {
     try {
       const res = await api.editApproval(approval._id, {
         subject: editSubject,
-        bodyTemplate: editBody,
-        actorId: 'dashboard-coordinator'
+        bodyTemplate: editBody
       });
       setEditingId('');
-      setFeedback('Preview updated cleanly (not sent until you click Approve).');
-      if (res.askRememberMemory && res.suggestedMemory) {
-        setRememberPromptData(res.suggestedMemory);
-        setMemoryScope(res.suggestedMemory.scope || 'tone');
-        setMemoryContent(res.suggestedMemory.content || '');
+
+      if (rememberChecked) {
+        const companyName = approval.summary?.companyName || '';
+        const guidance =
+          editMemoryContent.trim() ||
+          res.suggestedMemory?.content ||
+          `Coordinator edit preference for ${companyName || 'circulars'}: Subject "${editSubject}"`;
+        await api.saveMemory({
+          scope: editMemoryScope,
+          company: editMemoryScope === 'company_rule' ? companyName : '',
+          content: guidance,
+          sourceRunId: approval.runId,
+          confirmed: true
+        });
+        setRememberPromptData(null);
+        setFeedback('Preview updated and coordinator preference saved to long-term memory.');
+      } else {
+        setFeedback('Preview updated cleanly (not sent until you click Approve).');
+        if (res.askRememberMemory && res.suggestedMemory) {
+          setRememberPromptData(res.suggestedMemory);
+          setMemoryScope(res.suggestedMemory.scope || 'tone');
+          setMemoryContent(res.suggestedMemory.content || '');
+        }
       }
       await load();
     } catch (err) {
@@ -153,7 +176,7 @@ export function ApprovalsPage({ onOpenRun }) {
         </div>
       )}
 
-      {rememberPromptData && (
+      {canWrite && rememberPromptData && (
         <div className="bg-violet-50 border border-violet-300 rounded-xl p-4 space-y-3 text-xs">
           <p className="font-semibold text-violet-900">🧠 Remember this for future circulars?</p>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
@@ -256,6 +279,39 @@ export function ApprovalsPage({ onOpenRun }) {
                         className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-mono"
                       />
                     </div>
+                    <div className="bg-violet-50 border border-violet-200 rounded-lg p-3 space-y-2">
+                      <label className="flex items-center gap-2 font-medium text-violet-900 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={rememberChecked}
+                          onChange={(e) => setRememberChecked(e.target.checked)}
+                          className="rounded border-violet-300 text-violet-700 focus:ring-violet-500"
+                        />
+                        <span>Remember this for future circulars?</span>
+                      </label>
+                      {rememberChecked && (
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-2 pt-1">
+                          <select
+                            value={editMemoryScope}
+                            onChange={(e) => setEditMemoryScope(e.target.value)}
+                            className="border border-violet-300 rounded-lg px-2 py-1.5 bg-white text-slate-800"
+                          >
+                            <option value="tone">tone</option>
+                            <option value="global">global</option>
+                            <option value="company_rule">company_rule</option>
+                            <option value="branch_normalization">branch_normalization</option>
+                            <option value="circular_correction">circular_correction</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={editMemoryContent}
+                            onChange={(e) => setEditMemoryContent(e.target.value)}
+                            placeholder="Optional note (leave blank to auto-summarize from your edit)"
+                            className="md:col-span-3 border border-violet-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-800"
+                          />
+                        </div>
+                      )}
+                    </div>
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -297,7 +353,7 @@ export function ApprovalsPage({ onOpenRun }) {
                   </div>
                 )}
 
-                {app.status === 'pending' && !isEditing && (
+                {canWrite && app.status === 'pending' && !isEditing && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button
                       type="button"

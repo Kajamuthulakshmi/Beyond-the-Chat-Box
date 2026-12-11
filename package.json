@@ -14,6 +14,8 @@
     "dev:frontend": "npm --prefix client run dev",
     "build:client": "npm --prefix client run build",
     "demo:reset": "npm --prefix backend run demo:reset",
+    "demo:e2e": "npm --prefix backend run demo:e2e",
+    "create:coordinator": "npm --prefix backend run create:coordinator",
     "audit:show": "npm --prefix backend run audit:show",
     "google:auth": "npm --prefix backend run google:auth",
     "sheets:export-students": "npm --prefix backend run sheets:export-students",
