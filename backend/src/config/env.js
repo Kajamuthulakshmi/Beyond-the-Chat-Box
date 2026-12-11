@@ -73,6 +73,10 @@ const envSchema = z
 
     MANUAL_MINUTES_PER_CIRCULAR: z.coerce.number().min(1).max(240).default(25),
     FRONTEND_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+    JWT_SECRET: z
+      .string({ required_error: 'JWT_SECRET is required and must be at least 32 characters' })
+      .trim()
+      .min(32, 'JWT_SECRET must be at least 32 characters'),
 
     GMAIL_POLL_CRON: z.string().min(1).default('*/2 * * * *')
   })
@@ -132,6 +136,17 @@ const envSchema = z
           message: 'GEMINI_API_KEY is required when LLM_MODE=live'
         });
       }
+    }
+
+    if (
+      val.JWT_SECRET &&
+      (/^your_/i.test(val.JWT_SECRET) || /<[^>]+>/.test(val.JWT_SECRET))
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['JWT_SECRET'],
+        message: 'JWT_SECRET must be a real secret value, not a placeholder'
+      });
     }
 
     if (

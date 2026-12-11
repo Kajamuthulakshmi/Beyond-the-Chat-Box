@@ -23,15 +23,21 @@
     "test:watch": "vitest",
     "eval": "node src/scripts/eval.js",
     "eval:live-note": "node -e \"console.log('NOTE: npm run eval runs in LLM_MODE=mock with fixtures and does NOT measure live model accuracy. Measure real Gemini accuracy separately with: LLM_MODE=live npm run eval:extraction')\"",
-    "demo:reset": "node src/scripts/demoReset.js"
+    "demo:reset": "node src/scripts/demoReset.js",
+    "demo:e2e": "node src/scripts/demoE2e.js",
+    "create:coordinator": "node src/scripts/createCoordinator.js"
   },
   "dependencies": {
     "@agendajs/mongo-backend": "^4.0.6",
     "@google/genai": "^3.9.0",
     "agenda": "^6.2.9",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
     "googleapis": "191.0.0",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.9.5",
     "node-cron": "^4.6.0",
     "pdf-parse": "1.1.1",

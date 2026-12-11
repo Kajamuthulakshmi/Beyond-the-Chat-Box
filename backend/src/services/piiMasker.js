@@ -12,7 +12,11 @@ const TELEGRAM_BOT_URL_REGEX = /(https?:\/\/api\.telegram\.org\/bot)([^\s/?]+)/g
 
 const SECRET_KEYS = new Set([
   'password',
+  'passwordhash',
+  'password_hash',
   'secret',
+  'jwtsecret',
+  'jwt_secret',
   'token',
   'apikey',
   'api_key',
@@ -33,6 +37,14 @@ const IDENTIFIER_KEYS = new Set([
   'memoryid',
   'sourcerunid',
   'currentrunid',
+  'actorid',
+  'userid',
+  'coordinatorid',
+  'approvedby',
+  'rejectedby',
+  'editedby',
+  'createdby',
+  'updatedby',
   'circularid',
   'rollno',
   'event'

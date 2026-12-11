@@ -12,7 +12,8 @@ import {
   MockOutbox,
   Run,
   Student,
-  ToolExecution
+  ToolExecution,
+  User
 } from '../src/models/index.js';
 import { executeCircularRun } from '../src/agent/loop.js';
 import {
@@ -20,12 +21,14 @@ import {
   saveMemoryFromCorrection
 } from '../src/memory/memoryService.js';
 import { generateSyntheticStudents, getSampleCirculars } from '../src/scripts/sampleData.js';
+import { createAndLoginUser } from './helpers/authHelper.js';
 
 let mongoServer;
 let server;
 let baseUrl;
 let nimbusCircular;
 let voltgridCircular;
+let authCookie = '';
 
 async function cleanCollections() {
   assertTestDatabase(mongoose.connection.name);
@@ -37,7 +40,8 @@ async function cleanCollections() {
     Circular.deleteMany({}),
     Student.deleteMany({}),
     ToolExecution.deleteMany({}),
-    MockOutbox.deleteMany({})
+    MockOutbox.deleteMany({}),
+    User.deleteMany({})
   ]);
 }
 
@@ -46,6 +50,7 @@ async function apiFetch(pathname, options = {}) {
     ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...(authCookie ? { Cookie: authCookie } : {}),
       ...(options.headers || {})
     }
   });
@@ -84,6 +89,12 @@ beforeEach(async () => {
     isSample: true,
     status: 'pending'
   });
+  const auth = await createAndLoginUser({
+    baseUrl,
+    email: 'coord.phase8@example.com',
+    name: 'Phase 8 Coordinator'
+  });
+  authCookie = auth.cookie;
 });
 
 afterAll(async () => {

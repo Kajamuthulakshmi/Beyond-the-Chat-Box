@@ -544,7 +544,10 @@ describe('Phase 4: Gemini Extraction Wrapper, Branch Normaliser, and Eligibility
   });
 
   it('exports 13 columns with computed range (writes before trailing clear) and defaults GOOGLE_MASTER_SHEET_RANGE to Students!A1:Z', async () => {
-    const defaultCfg = parseEnv({ TOOL_MODE: 'mock' });
+    const defaultCfg = parseEnv({
+      TOOL_MODE: 'mock',
+      JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars'
+    });
     expect(defaultCfg.GOOGLE_MASTER_SHEET_RANGE).toBe('Students!A1:Z');
 
     const students = generateSyntheticStudents('pilot.test@example.com').map((s) => ({
@@ -823,7 +826,10 @@ describe('Phase 4: Gemini Extraction Wrapper, Branch Normaliser, and Eligibility
   });
 
   it('defaults LLM_TIMEOUT_MS to 45000 and retries transient TIMEOUT / 503 sequences with backoff until success', async () => {
-    const defaultCfg = parseEnv({ LLM_MODE: 'mock' });
+    const defaultCfg = parseEnv({
+      LLM_MODE: 'mock',
+      JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars'
+    });
     expect(defaultCfg.LLM_TIMEOUT_MS).toBe(45000);
 
     const run = await Run.create({ circularId: sampleCircular._id, status: 'understanding' });

@@ -35,6 +35,12 @@ const runSchema = new mongoose.Schema(
       required: true,
       index: true
     },
+    coordinatorId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true
+    },
     status: {
       type: String,
       enum: RUN_STATUSES,

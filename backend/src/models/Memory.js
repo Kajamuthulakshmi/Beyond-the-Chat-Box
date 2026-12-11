@@ -29,6 +29,22 @@ const memorySchema = new mongoose.Schema(
       ref: 'Run',
       default: null
     },
+    coordinatorId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true
+    },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
     metadata: {
       type: mongoose.Schema.Types.Mixed,
       default: null

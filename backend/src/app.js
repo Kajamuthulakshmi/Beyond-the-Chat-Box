@@ -1,7 +1,10 @@
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
+import { requireAuth } from './middleware/auth.js';
 import { createApprovalsRouter } from './routes/approvals.js';
+import { createAuthRouter } from './routes/auth.js';
 import { createDashboardRouter } from './routes/dashboard.js';
 import { createMemoriesRouter } from './routes/memories.js';
 import { createTelegramWebhookRouter } from './routes/telegramWebhook.js';
@@ -22,13 +25,15 @@ export function createApp() {
   const app = express();
 
   app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
 
-  // Allow CORS strictly for the configured Vite dev origin (never wildcard '*')
+  // Allow CORS strictly for the configured Vite dev origin with credentials enabled
   const allowedOrigin = env.FRONTEND_ORIGIN || 'http://localhost:5173';
   app.use((req, res, next) => {
     const requestOrigin = req.headers.origin;
     if (requestOrigin && requestOrigin === allowedOrigin) {
       res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
@@ -48,6 +53,15 @@ export function createApp() {
     });
   });
 
+  // Enforce authentication across ALL /api routes except POST /api/auth/login
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/auth/login' && req.method === 'POST') {
+      return next();
+    }
+    return requireAuth(req, res, next);
+  });
+
+  app.use('/api/auth', createAuthRouter());
   app.use('/api', createDashboardRouter());
   app.use('/api/approvals', createApprovalsRouter());
   app.use('/api/memories', createMemoriesRouter());

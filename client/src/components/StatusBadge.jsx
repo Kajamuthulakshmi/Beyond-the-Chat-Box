@@ -16,7 +16,9 @@ const STYLES = {
   external_send: 'bg-rose-50 text-rose-700 border-rose-200',
   rejected: 'bg-slate-100 text-slate-700 border-slate-300',
   cancelled: 'bg-slate-100 text-slate-700 border-slate-300',
-  invalidated: 'bg-slate-100 text-slate-600 border-slate-300'
+  invalidated: 'bg-slate-100 text-slate-600 border-slate-300',
+  coordinator: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  viewer: 'bg-slate-100 text-slate-700 border-slate-300'
 };
 
 export function StatusBadge({ value }) {

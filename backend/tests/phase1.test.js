@@ -61,7 +61,8 @@ describe('Phase 1: Env Config, Models, Security Primitives, and Seed', () => {
     const mockCfg = parseEnv({
       TOOL_MODE: 'mock',
       SEED_EMAIL_BASE: 'coord@college.edu',
-      TELEGRAM_COORDINATOR_CHAT_ID: '123456789'
+      TELEGRAM_COORDINATOR_CHAT_ID: '123456789',
+      JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars'
     });
     expect(mockCfg.TOOL_MODE).toBe('mock');
     expect(mockCfg.MAX_RECIPIENTS).toBe(100);
@@ -70,14 +71,16 @@ describe('Phase 1: Env Config, Models, Security Primitives, and Seed', () => {
     expect(() =>
       parseEnv({
         TOOL_MODE: 'live',
-        NODE_ENV: 'development'
+        NODE_ENV: 'development',
+        JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars'
       })
     ).toThrow(/MONGODB_URI is required when TOOL_MODE=live/);
 
     expect(() =>
       parseEnv({
         TOOL_MODE: 'mock',
-        TELEGRAM_COORDINATOR_CHAT_ID: 'not-a-number'
+        TELEGRAM_COORDINATOR_CHAT_ID: 'not-a-number',
+        JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars'
       })
     ).toThrow(/TELEGRAM_COORDINATOR_CHAT_ID must be a numeric Telegram chat ID/);
   });

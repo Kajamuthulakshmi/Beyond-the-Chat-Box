@@ -121,7 +121,7 @@ describe('Phase 7: Background Runner, Duplicate Detection, and Persistent Remind
   });
 
   it('does NOT start Gmail polling or Agenda unless SCHEDULER_ENABLED=true (default false)', async () => {
-    const defaultCfg = parseEnv({});
+    const defaultCfg = parseEnv({ JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars' });
     expect(defaultCfg.SCHEDULER_ENABLED).toBe(false);
 
     const startupRes = await initializeServerRuntime({ envConfig: defaultCfg });

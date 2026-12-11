@@ -126,6 +126,7 @@ async function recordRunMetrics({ completed = false, flagged = false, studentsRe
 export async function executeCircularRun({
   circularId,
   runId = null,
+  coordinatorId = null,
   mode = env.TOOL_MODE,
   workerId = createWorkerId(),
   lockTtlMs = env.RUN_LOCK_TTL_MS,
@@ -149,6 +150,10 @@ export async function executeCircularRun({
     }
     runDoc = await Run.create({
       circularId,
+      coordinatorId:
+        coordinatorId && mongoose.Types.ObjectId.isValid(String(coordinatorId))
+          ? coordinatorId
+          : null,
       status: 'queued',
       mode: mode === 'live' ? 'live' : 'mock',
       startedAt: new Date()
@@ -430,7 +435,8 @@ export async function executeCircularRun({
         company: rules.company,
         circular,
         extractedRules: rules,
-        runId: runDoc._id
+        runId: runDoc._id,
+        coordinatorId: runDoc.coordinatorId || null
       });
       await recordAppliedMemories({
         run: runDoc,

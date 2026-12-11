@@ -47,6 +47,9 @@ function serializeMemory(doc) {
     keywords: m.keywords || [],
     content: maskPiiString(m.content || ''),
     sourceRunId: m.sourceRunId ? String(m.sourceRunId) : null,
+    coordinatorId: m.coordinatorId ? String(m.coordinatorId) : null,
+    createdBy: m.createdBy ? String(m.createdBy) : null,
+    updatedBy: m.updatedBy ? String(m.updatedBy) : null,
     metadata: m.metadata || null,
     active: Boolean(m.active),
     createdAt: m.createdAt,
@@ -76,7 +79,10 @@ export function buildMemorySuggestionFromEdit({ approval = {}, run = {}, scope =
 /**
  * Save a long-term coordinator memory ONLY when explicitly confirmed by the coordinator.
  */
-export async function saveMemoryFromCorrection(input, { actor = 'coordinator' } = {}) {
+export async function saveMemoryFromCorrection(
+  input,
+  { actor = 'coordinator', userId = null, actorRole = '' } = {}
+) {
   const parsed = createMemorySchema.safeParse({
     scope: input?.scope,
     content: input?.content,
@@ -130,30 +136,42 @@ export async function saveMemoryFromCorrection(input, { actor = 'coordinator' } 
       ? parsed.data.sourceRunId
       : null;
 
+  const validUserId =
+    userId && mongoose.Types.ObjectId.isValid(String(userId)) ? String(userId) : null;
+  const rawCoordId = input?.coordinatorId ? String(input.coordinatorId) : validUserId;
+  const validCoordinatorId =
+    rawCoordId && mongoose.Types.ObjectId.isValid(rawCoordId) ? rawCoordId : null;
+
   const created = await Memory.create({
     scope: parsed.data.scope,
     company: normalizedCompany,
     keywords: (parsed.data.keywords || []).map((k) => k.toLowerCase()),
     content: maskedContent,
     sourceRunId: validSourceRunId,
+    coordinatorId: validCoordinatorId,
+    createdBy: validUserId,
+    updatedBy: validUserId,
     metadata: parsed.data.metadata || null,
     active: true
   });
 
-  if (validSourceRunId) {
+  if (validSourceRunId || validUserId) {
     await recordAuditEvent({
-      runId: validSourceRunId,
+      runId: validSourceRunId || null,
       stepId: 'memory-save',
       event: 'memory_saved',
       phase: 'memory',
       toolName: 'memoryService',
       status: 'succeeded',
-      actor,
+      actor: validUserId ? `user:${validUserId}` : actor,
+      actorId: validUserId || '',
+      actorRole: actorRole || (validUserId ? 'coordinator' : ''),
       rationale: `Saved [${created.scope}] coordinator memory after explicit confirmation.`,
       result: {
         memoryId: String(created._id),
         scope: created.scope,
         company: created.company,
+        coordinatorId: validCoordinatorId,
         sourceRunId: validSourceRunId
       }
     });
@@ -174,11 +192,19 @@ export async function retrieveRelevantMemories({
   company = '',
   circular = {},
   extractedRules = {},
-  scopes = null
+  scopes = null,
+  coordinatorId = null
 } = {}) {
   const query = { active: true };
   if (Array.isArray(scopes) && scopes.length > 0) {
     query.scope = { $in: scopes };
+  }
+  const validCoordId =
+    coordinatorId && mongoose.Types.ObjectId.isValid(String(coordinatorId))
+      ? String(coordinatorId)
+      : null;
+  if (validCoordId) {
+    query.$or = [{ coordinatorId: null }, { coordinatorId: validCoordId }];
   }
 
   const candidates = await Memory.find(query).sort({ createdAt: -1 }).lean();
@@ -289,13 +315,21 @@ export async function recordAppliedMemories({
   return newlyRecorded;
 }
 
-export async function listMemories({ active = 'true', scope = '', company = '' } = {}) {
+export async function listMemories({
+  active = 'true',
+  scope = '',
+  company = '',
+  coordinatorId = null
+} = {}) {
   const query = {};
   if (active === 'true' || active === true) query.active = true;
   else if (active === 'false' || active === false) query.active = false;
 
   if (scope) query.scope = scope;
   if (company) query.company = normalizeCompanyName(company);
+  if (coordinatorId && mongoose.Types.ObjectId.isValid(String(coordinatorId))) {
+    query.$or = [{ coordinatorId: null }, { coordinatorId: String(coordinatorId) }];
+  }
 
   const docs = await Memory.find(query).sort({ createdAt: -1 }).lean();
   return docs.map(serializeMemory);
@@ -325,7 +359,11 @@ export async function getMemoryDetails(memoryId) {
   };
 }
 
-export async function updateMemory(memoryId, updates = {}) {
+export async function updateMemory(
+  memoryId,
+  updates = {},
+  { actor = 'coordinator', userId = null, actorRole = '' } = {}
+) {
   if (!memoryId || !mongoose.Types.ObjectId.isValid(String(memoryId))) {
     return { ok: false, statusCode: 400, error: { code: 'VALIDATION_FAILED', message: 'Invalid memoryId' } };
   }
@@ -341,6 +379,8 @@ export async function updateMemory(memoryId, updates = {}) {
     };
   }
 
+  const validUserId =
+    userId && mongoose.Types.ObjectId.isValid(String(userId)) ? String(userId) : null;
   const setPatch = {};
   if (parsed.data.scope !== undefined) setPatch.scope = parsed.data.scope;
   if (parsed.data.content !== undefined) setPatch.content = maskPiiString(parsed.data.content);
@@ -349,26 +389,65 @@ export async function updateMemory(memoryId, updates = {}) {
     setPatch.keywords = parsed.data.keywords.map((k) => k.toLowerCase());
   }
   if (parsed.data.metadata !== undefined) setPatch.metadata = parsed.data.metadata;
+  if (validUserId) setPatch.updatedBy = validUserId;
 
   const updated = await Memory.findByIdAndUpdate(memoryId, { $set: setPatch }, { new: true }).lean();
   if (!updated) {
     return { ok: false, statusCode: 404, error: { code: 'NOT_FOUND', message: 'Memory not found' } };
   }
 
+  await recordAuditEvent({
+    runId: updated.sourceRunId || null,
+    stepId: 'memory-edit',
+    event: 'memory_edited',
+    phase: 'memory',
+    toolName: 'memoryService',
+    status: 'succeeded',
+    actor: validUserId ? `user:${validUserId}` : actor,
+    actorId: validUserId || '',
+    actorRole: actorRole || (validUserId ? 'coordinator' : ''),
+    rationale: `Updated [${updated.scope}] memory ${updated._id}.`,
+    result: { memoryId: String(updated._id), scope: updated.scope }
+  });
+
   return { ok: true, memory: serializeMemory(updated) };
 }
 
-export async function setMemoryActiveState(memoryId, active) {
+export async function setMemoryActiveState(
+  memoryId,
+  active,
+  { actor = 'coordinator', userId = null, actorRole = '' } = {}
+) {
   if (!memoryId || !mongoose.Types.ObjectId.isValid(String(memoryId))) {
     return { ok: false, statusCode: 400, error: { code: 'VALIDATION_FAILED', message: 'Invalid memoryId' } };
   }
+  const validUserId =
+    userId && mongoose.Types.ObjectId.isValid(String(userId)) ? String(userId) : null;
+  const patch = { active: Boolean(active) };
+  if (validUserId) patch.updatedBy = validUserId;
+
   const updated = await Memory.findByIdAndUpdate(
     memoryId,
-    { $set: { active: Boolean(active) } },
+    { $set: patch },
     { new: true }
   ).lean();
   if (!updated) {
     return { ok: false, statusCode: 404, error: { code: 'NOT_FOUND', message: 'Memory not found' } };
   }
+
+  await recordAuditEvent({
+    runId: updated.sourceRunId || null,
+    stepId: 'memory-state',
+    event: updated.active ? 'memory_reactivated' : 'memory_deactivated',
+    phase: 'memory',
+    toolName: 'memoryService',
+    status: 'succeeded',
+    actor: validUserId ? `user:${validUserId}` : actor,
+    actorId: validUserId || '',
+    actorRole: actorRole || (validUserId ? 'coordinator' : ''),
+    rationale: `${updated.active ? 'Reactivated' : 'Deactivated'} memory ${updated._id}.`,
+    result: { memoryId: String(updated._id), active: updated.active }
+  });
+
   return { ok: true, memory: serializeMemory(updated) };
 }

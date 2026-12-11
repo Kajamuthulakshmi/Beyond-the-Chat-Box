@@ -58,6 +58,21 @@ const approvalSchema = new mongoose.Schema(
 
     // Coordinator authentication & audit trail
     authorizedCoordinatorChatId: { type: String, default: '' },
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
+    rejectedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
+    editedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
     decisionBy: {
       type: String,
       enum: ['telegram', 'dashboard', null],

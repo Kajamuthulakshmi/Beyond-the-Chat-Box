@@ -5,6 +5,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { executeCircularRun } from '../agent/loop.js';
+import { requireRole } from '../middleware/auth.js';
 import { Approval, Circular, Memory, Run } from '../models/index.js';
 import { maskPii } from '../safety/pii.js';
 import { serializeSafeApproval } from '../services/approvalService.js';
@@ -198,7 +199,7 @@ export function createDashboardRouter({ evidenceDirOverride = null } = {}) {
     }
   });
 
-  router.post('/runs/trigger', async (req, res) => {
+  router.post('/runs/trigger', requireRole('coordinator'), async (req, res) => {
     try {
       const { circularId } = req.body || {};
       if (!circularId || !mongoose.Types.ObjectId.isValid(String(circularId))) {
@@ -210,6 +211,7 @@ export function createDashboardRouter({ evidenceDirOverride = null } = {}) {
 
       const result = await executeCircularRun({
         circularId,
+        coordinatorId: req.user?.id || null,
         mode: env.TOOL_MODE,
         llmOptions: { llmMode: env.LLM_MODE }
       });

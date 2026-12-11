@@ -1,12 +1,12 @@
 import mongoose from 'mongoose';
-import { maskPii } from '../services/piiMasker.js';
+import { maskPii, maskPiiString } from '../services/piiMasker.js';
 
 const auditEventSchema = new mongoose.Schema(
   {
     runId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Run',
-      required: true,
+      default: null,
       index: true
     },
     stepId: { type: String, default: '' },
@@ -33,7 +33,13 @@ const auditEventSchema = new mongoose.Schema(
         'reminder_scheduled',
         'memory_applied',
         'memory_saved',
+        'memory_edited',
+        'memory_deactivated',
+        'memory_reactivated',
         'shield_flagged',
+        'login_succeeded',
+        'login_failed',
+        'logout',
         'info'
       ],
       default: 'info',
@@ -41,11 +47,13 @@ const auditEventSchema = new mongoose.Schema(
     },
     phase: {
       type: String,
-      enum: ['shield', 'extract', 'memory', 'plan', 'tool', 'approval', 'reminder', 'system'],
+      enum: ['shield', 'extract', 'memory', 'plan', 'tool', 'approval', 'reminder', 'auth', 'system'],
       required: true
     },
     toolName: { type: String, default: '' },
     actor: { type: String, default: 'system' },
+    actorId: { type: String, default: '' },
+    actorRole: { type: String, default: '' },
     payloadHash: { type: String, default: '' },
     errorCode: { type: String, default: '' },
     llmMeta: { type: mongoose.Schema.Types.Mixed, default: null },
@@ -72,6 +80,12 @@ const auditEventSchema = new mongoose.Schema(
 
 // Guarantee PII masking on MongoDB audit records before saving.
 auditEventSchema.pre('save', function maskFields(next) {
+  if (this.actorId && /@/.test(this.actorId)) {
+    this.actorId = maskPiiString(this.actorId);
+  }
+  if (this.actor && /@/.test(this.actor)) {
+    this.actor = maskPiiString(this.actor);
+  }
   if (this.maskedArgs !== null && this.maskedArgs !== undefined) {
     this.maskedArgs = maskPii(this.maskedArgs);
   }

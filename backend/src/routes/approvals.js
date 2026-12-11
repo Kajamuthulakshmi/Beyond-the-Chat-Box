@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireRole } from '../middleware/auth.js';
 import {
   approveApproval,
   editApproval,
@@ -32,15 +33,17 @@ export function createApprovalsRouter() {
     }
   });
 
-  router.post('/:id/edit', async (req, res) => {
+  router.post('/:id/edit', requireRole('coordinator'), async (req, res) => {
     try {
-      const { subject, bodyTemplate, actorId = 'dashboard-coordinator' } = req.body || {};
+      const { subject, bodyTemplate } = req.body || {};
       const result = await editApproval({
         approvalId: req.params.id,
         subject,
         bodyTemplate,
         actorChannel: 'dashboard',
-        actorId
+        actorId: req.user.id,
+        userId: req.user.id,
+        actorRole: req.user.role
       });
       if (!result.ok) {
         return res.status(result.statusCode || 400).json(result);
@@ -51,13 +54,15 @@ export function createApprovalsRouter() {
     }
   });
 
-  router.post('/:id/approve', async (req, res) => {
+  router.post('/:id/approve', requireRole('coordinator'), async (req, res) => {
     try {
-      const { actorId = 'dashboard-coordinator', runId = null, stepId = null, resume = true } = req.body || {};
+      const { runId = null, stepId = null, resume = true } = req.body || {};
       const result = await approveApproval({
         approvalId: req.params.id,
         actorChannel: 'dashboard',
-        actorId,
+        actorId: req.user.id,
+        userId: req.user.id,
+        actorRole: req.user.role,
         expectedRunId: runId,
         expectedStepId: stepId,
         resume
@@ -71,11 +76,10 @@ export function createApprovalsRouter() {
     }
   });
 
-  router.post('/:id/reject', async (req, res) => {
+  router.post('/:id/reject', requireRole('coordinator'), async (req, res) => {
     try {
       const {
         reason = 'Rejected by coordinator',
-        actorId = 'dashboard-coordinator',
         runId = null,
         stepId = null
       } = req.body || {};
@@ -83,7 +87,9 @@ export function createApprovalsRouter() {
         approvalId: req.params.id,
         reason,
         actorChannel: 'dashboard',
-        actorId,
+        actorId: req.user.id,
+        userId: req.user.id,
+        actorRole: req.user.role,
         expectedRunId: runId,
         expectedStepId: stepId
       });

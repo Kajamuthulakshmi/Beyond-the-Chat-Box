@@ -5,7 +5,7 @@ import { maskPii, maskPiiString } from './piiMasker.js';
  * Record an AuditEvent with guaranteed PII masking.
  */
 export async function recordAuditEvent({
-  runId,
+  runId = null,
   stepId = '',
   event = 'info',
   phase = 'tool',
@@ -13,6 +13,8 @@ export async function recordAuditEvent({
   riskLevel = 'none',
   status = 'info',
   actor = 'system',
+  actorId = '',
+  actorRole = '',
   payloadHash = '',
   rationale = '',
   args = null,
@@ -35,6 +37,8 @@ export async function recordAuditEvent({
     riskLevel,
     status,
     actor: String(actor || 'system'),
+    actorId: actorId ? String(actorId) : '',
+    actorRole: actorRole ? String(actorRole) : '',
     payloadHash: String(payloadHash || ''),
     rationale: maskPiiString(String(rationale || '')).slice(0, 400),
     maskedArgs: args !== null && args !== undefined ? maskPii(args) : null,

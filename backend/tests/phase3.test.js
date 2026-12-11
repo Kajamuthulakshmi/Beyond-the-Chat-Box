@@ -109,7 +109,8 @@ describe('Phase 3: Live Google & Telegram Integrations + Safety', () => {
       GOOGLE_CLIENT_ID: 'client-id',
       GOOGLE_CLIENT_SECRET: 'client-secret',
       GOOGLE_MASTER_SHEET_ID: 'sheet-id',
-      SEED_EMAIL_BASE: 'myname@gmail.com'
+      SEED_EMAIL_BASE: 'myname@gmail.com',
+      JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars'
     });
 
     expect(cfg.TOOL_MODE).toBe('live');
@@ -120,7 +121,8 @@ describe('Phase 3: Live Google & Telegram Integrations + Safety', () => {
       parseEnv({
         NODE_ENV: 'development',
         TOOL_MODE: 'mock',
-        TELEGRAM_MODE: 'live'
+        TELEGRAM_MODE: 'live',
+        JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars'
       })
     ).toThrow(/TELEGRAM_BOT_TOKEN is required when TELEGRAM_MODE=live/);
   });

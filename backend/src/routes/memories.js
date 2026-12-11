@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireRole } from '../middleware/auth.js';
 import {
   getMemoryDetails,
   listMemories,
@@ -16,7 +17,8 @@ export function createMemoriesRouter() {
       const memories = await listMemories({
         active: String(active),
         scope: String(scope),
-        company: String(company)
+        company: String(company),
+        coordinatorId: req.user?.role === 'coordinator' ? req.user.id : null
       });
       res.json({ ok: true, memories });
     } catch (err) {
@@ -36,9 +38,13 @@ export function createMemoriesRouter() {
     }
   });
 
-  router.post('/', async (req, res) => {
+  router.post('/', requireRole('coordinator'), async (req, res) => {
     try {
-      const result = await saveMemoryFromCorrection(req.body || {});
+      const result = await saveMemoryFromCorrection(req.body || {}, {
+        actor: `user:${req.user.id}`,
+        userId: req.user.id,
+        actorRole: req.user.role
+      });
       if (!result.ok) {
         return res.status(result.statusCode || 400).json(result);
       }
@@ -48,9 +54,13 @@ export function createMemoriesRouter() {
     }
   });
 
-  router.patch('/:id', async (req, res) => {
+  router.patch('/:id', requireRole('coordinator'), async (req, res) => {
     try {
-      const result = await updateMemory(req.params.id, req.body || {});
+      const result = await updateMemory(req.params.id, req.body || {}, {
+        actor: `user:${req.user.id}`,
+        userId: req.user.id,
+        actorRole: req.user.role
+      });
       if (!result.ok) {
         return res.status(result.statusCode || 400).json(result);
       }
@@ -60,9 +70,13 @@ export function createMemoriesRouter() {
     }
   });
 
-  router.post('/:id/deactivate', async (req, res) => {
+  router.post('/:id/deactivate', requireRole('coordinator'), async (req, res) => {
     try {
-      const result = await setMemoryActiveState(req.params.id, false);
+      const result = await setMemoryActiveState(req.params.id, false, {
+        actor: `user:${req.user.id}`,
+        userId: req.user.id,
+        actorRole: req.user.role
+      });
       if (!result.ok) {
         return res.status(result.statusCode || 400).json(result);
       }
@@ -72,9 +86,13 @@ export function createMemoriesRouter() {
     }
   });
 
-  router.post('/:id/reactivate', async (req, res) => {
+  router.post('/:id/reactivate', requireRole('coordinator'), async (req, res) => {
     try {
-      const result = await setMemoryActiveState(req.params.id, true);
+      const result = await setMemoryActiveState(req.params.id, true, {
+        actor: `user:${req.user.id}`,
+        userId: req.user.id,
+        actorRole: req.user.role
+      });
       if (!result.ok) {
         return res.status(result.statusCode || 400).json(result);
       }

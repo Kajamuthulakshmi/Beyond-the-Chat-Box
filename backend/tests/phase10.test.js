@@ -12,13 +12,16 @@ import {
   MockOutbox,
   Run,
   Student,
-  ToolExecution
+  ToolExecution,
+  User
 } from '../src/models/index.js';
 import { generateSyntheticStudents, getSampleCirculars } from '../src/scripts/sampleData.js';
+import { createAndLoginUser } from './helpers/authHelper.js';
 
 let mongoServer;
 let app;
 let cleanCircular;
+let authCookie = '';
 
 async function cleanCollections() {
   assertTestDatabase(mongoose.connection.name);
@@ -30,7 +33,8 @@ async function cleanCollections() {
     Circular.deleteMany({}),
     Student.deleteMany({}),
     ToolExecution.deleteMany({}),
-    MockOutbox.deleteMany({})
+    MockOutbox.deleteMany({}),
+    User.deleteMany({})
   ]);
 }
 
@@ -51,6 +55,12 @@ beforeEach(async () => {
   await Student.insertMany(generateSyntheticStudents('pilot.test@example.com'));
   const cleanSample = getSampleCirculars().find((s) => s.gmailMessageId === 'sample-clean-01-nimbus');
   cleanCircular = await Circular.create({ ...cleanSample, isSample: true, status: 'pending' });
+  const auth = await createAndLoginUser({
+    app,
+    email: 'coord.phase10@example.com',
+    name: 'Phase 10 Coordinator'
+  });
+  authCookie = auth.cookie;
 });
 
 afterAll(async () => {
@@ -67,12 +77,15 @@ describe('Phase 10: Dashboard REST API & Strict Vite CORS', () => {
   it('enforces CORS strictly for configured Vite origin and blocks unknown origins', async () => {
     const allowedRes = await request(app)
       .get('/api/policies')
+      .set('Cookie', authCookie)
       .set('Origin', 'http://localhost:5173');
     expect(allowedRes.status).toBe(200);
     expect(allowedRes.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(allowedRes.headers['access-control-allow-credentials']).toBe('true');
 
     const blockedRes = await request(app)
       .get('/api/policies')
+      .set('Cookie', authCookie)
       .set('Origin', 'https://evil.example.com');
     expect(blockedRes.status).toBe(200);
     expect(blockedRes.headers['access-control-allow-origin']).toBeUndefined();
@@ -82,6 +95,7 @@ describe('Phase 10: Dashboard REST API & Strict Vite CORS', () => {
     // 1. Trigger a clean run via POST /api/runs/trigger
     const trigRes = await request(app)
       .post('/api/runs/trigger')
+      .set('Cookie', authCookie)
       .send({ circularId: String(cleanCircular._id) });
     expect(trigRes.status).toBe(200);
     expect(trigRes.body.ok).toBe(true);
@@ -92,11 +106,12 @@ describe('Phase 10: Dashboard REST API & Strict Vite CORS', () => {
     // 2. Approve via REST so run completes and metrics update
     const appRes = await request(app)
       .post(`/api/approvals/${approvalId}/approve`)
-      .send({ actorId: 'coordinator-ui' });
+      .set('Cookie', authCookie)
+      .send({});
     expect(appRes.status).toBe(200);
 
     // 3. GET /api/overview
-    const ovRes = await request(app).get('/api/overview');
+    const ovRes = await request(app).get('/api/overview').set('Cookie', authCookie);
     expect(ovRes.status).toBe(200);
     expect(ovRes.body.overview.totalRuns).toBe(1);
     expect(ovRes.body.overview.completedRuns).toBe(1);
@@ -105,24 +120,24 @@ describe('Phase 10: Dashboard REST API & Strict Vite CORS', () => {
     expect(ovRes.body.overview.estimatedMinutesSaved).toBe(25);
 
     // 4. GET /api/runs + GET /api/runs/:id + GET /api/runs/:id/export
-    const runsRes = await request(app).get('/api/runs');
+    const runsRes = await request(app).get('/api/runs').set('Cookie', authCookie);
     expect(runsRes.status).toBe(200);
     expect(runsRes.body.runs).toHaveLength(1);
 
-    const detailRes = await request(app).get(`/api/runs/${runId}`);
+    const detailRes = await request(app).get(`/api/runs/${runId}`).set('Cookie', authCookie);
     expect(detailRes.status).toBe(200);
     expect(detailRes.body.run.status).toBe('completed');
     expect(detailRes.body.auditTimeline.length).toBeGreaterThanOrEqual(8);
     expect(JSON.stringify(detailRes.body)).not.toMatch(/pilot\.test\+[^@]+@example\.com/i);
 
-    const exportRes = await request(app).get(`/api/runs/${runId}/export`);
+    const exportRes = await request(app).get(`/api/runs/${runId}/export`).set('Cookie', authCookie);
     expect(exportRes.status).toBe(200);
     expect(exportRes.headers['content-disposition']).toContain(`run-${runId}-audit.json`);
     expect(exportRes.body.auditTimeline.length).toBeGreaterThanOrEqual(8);
     expect(JSON.stringify(exportRes.body)).not.toMatch(/pilot\.test\+[^@]+@example\.com/i);
 
     // 5. GET /api/policies (read-only, no secrets)
-    const polRes = await request(app).get('/api/policies');
+    const polRes = await request(app).get('/api/policies').set('Cookie', authCookie);
     expect(polRes.status).toBe(200);
     expect(polRes.body.policies.tools.length).toBeGreaterThanOrEqual(8);
     expect(polRes.body.policies.limits.MAX_RECIPIENTS).toBe(100);
@@ -131,9 +146,9 @@ describe('Phase 10: Dashboard REST API & Strict Vite CORS', () => {
 
     // 6. GET /api/circulars + GET /api/memories + GET /api/approvals
     const [circRes, memRes, listAppRes] = await Promise.all([
-      request(app).get('/api/circulars'),
-      request(app).get('/api/memories'),
-      request(app).get('/api/approvals?status=all')
+      request(app).get('/api/circulars').set('Cookie', authCookie),
+      request(app).get('/api/memories').set('Cookie', authCookie),
+      request(app).get('/api/approvals?status=all').set('Cookie', authCookie)
     ]);
     expect(circRes.status).toBe(200);
     expect(memRes.status).toBe(200);

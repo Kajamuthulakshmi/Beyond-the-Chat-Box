@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/PageState.jsx';
 import { StatusBadge } from '../components/StatusBadge.jsx';
 
-export function MemoryPage({ onOpenRun }) {
+export function MemoryPage({ onOpenRun, canWrite = true }) {
   const [memories, setMemories] = useState([]);
   const [activeFilter, setActiveFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -108,27 +108,31 @@ export function MemoryPage({ onOpenRun }) {
                       Source Run →
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingId(mem._id);
-                      setEditContent(mem.content);
-                    }}
-                    className="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleActive(mem)}
-                    className="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50"
-                  >
-                    {mem.active ? 'Deactivate' : 'Reactivate'}
-                  </button>
+                  {canWrite && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(mem._id);
+                          setEditContent(mem.content);
+                        }}
+                        className="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleActive(mem)}
+                        className="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50"
+                      >
+                        {mem.active ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
-              {editingId === mem._id ? (
+              {canWrite && editingId === mem._id ? (
                 <div className="flex gap-2 pt-1">
                   <input
                     type="text"

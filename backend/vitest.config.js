@@ -9,7 +9,8 @@ export default defineConfig({
       MONGODB_DB_NAME: 'placementpilot_test',
       TOOL_MODE: 'mock',
       TELEGRAM_MODE: 'mock',
-      LLM_MODE: 'mock'
+      LLM_MODE: 'mock',
+      JWT_SECRET: 'placementpilot-vitest-only-jwt-secret-32chars'
     },
     testTimeout: 30000,
     hookTimeout: 30000,

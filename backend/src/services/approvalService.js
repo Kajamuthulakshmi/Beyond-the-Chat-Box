@@ -89,6 +89,9 @@ export function serializeSafeApproval(approvalDoc) {
     editHistory: maskPii(approval.editHistory || []),
     expiresAt: approval.expiresAt,
     decisionBy: approval.decisionBy,
+    approvedBy: approval.approvedBy ? String(approval.approvedBy) : null,
+    rejectedBy: approval.rejectedBy ? String(approval.rejectedBy) : null,
+    editedBy: approval.editedBy ? String(approval.editedBy) : null,
     decisionComment: approval.decisionComment,
     decidedAt: approval.decidedAt,
     consumedAt: approval.consumedAt,
@@ -288,6 +291,8 @@ export async function editApproval({
   bodyTemplate,
   actorChannel = 'dashboard',
   actorId = 'coordinator',
+  userId = null,
+  actorRole = '',
   authorizedCoordinatorChatId = env.TELEGRAM_COORDINATOR_CHAT_ID
 }) {
   if (!approvalId || !mongoose.Types.ObjectId.isValid(String(approvalId))) {
@@ -354,9 +359,13 @@ export async function editApproval({
       subject: editedPayload.subject,
       bodyTemplate: editedPayload.bodyTemplate
     },
-    editedBy: `${actorChannel}:${actorId}`,
+    editedBy: userId && mongoose.Types.ObjectId.isValid(String(userId)) ? String(userId) : `${actorChannel}:${actorId}`,
     editedAt: new Date()
   });
+
+  if (userId && mongoose.Types.ObjectId.isValid(String(userId))) {
+    approval.editedBy = userId;
+  }
 
   await approval.save();
 
@@ -368,7 +377,9 @@ export async function editApproval({
     toolName: approval.toolName,
     riskLevel: 'external_send',
     status: 'info',
-    actor: `${actorChannel}:${actorId}`,
+    actor: `${actorChannel}:${userId || actorId}`,
+    actorId: userId ? String(userId) : String(actorId || ''),
+    actorRole: actorRole || (actorChannel === 'telegram' ? 'coordinator' : ''),
     rationale: `Coordinator edited approval ${approval._id} preview; awaiting explicit approval confirmation.`,
     args: {
       before: { subject: previousActive.subject, bodyTemplate: previousActive.bodyTemplate },
@@ -403,6 +414,8 @@ export async function approveApproval({
   approvalId,
   actorChannel = 'dashboard',
   actorId = 'coordinator',
+  userId = null,
+  actorRole = '',
   authorizedCoordinatorChatId = env.TELEGRAM_COORDINATOR_CHAT_ID,
   expectedRunId = null,
   expectedStepId = null,
@@ -465,6 +478,7 @@ export async function approveApproval({
     recipients: normalizedRecipients
   });
 
+  const validUserId = userId && mongoose.Types.ObjectId.isValid(String(userId)) ? userId : null;
   const now = new Date();
   const approvedDoc = await Approval.findOneAndUpdate(
     {
@@ -476,8 +490,9 @@ export async function approveApproval({
       $set: {
         status: 'approved',
         approvedPayloadHash: approvedHash,
+        approvedBy: validUserId,
         decisionBy: actorChannel,
-        decisionActorId: String(actorId),
+        decisionActorId: String(validUserId || actorId),
         decidedAt: now
       }
     },
@@ -503,7 +518,9 @@ export async function approveApproval({
     toolName: approvedDoc.toolName,
     riskLevel: 'external_send',
     status: 'succeeded',
-    actor: `${actorChannel}:${actorId}`,
+    actor: `${actorChannel}:${validUserId || actorId}`,
+    actorId: validUserId ? String(validUserId) : String(actorId || ''),
+    actorRole: actorRole || (actorChannel === 'telegram' ? 'coordinator' : ''),
     payloadHash: approvedHash,
     rationale: `Coordinator approved ${approvedDoc.kind} send via ${actorChannel}.`,
     result: { approvalId: String(approvedDoc._id), kind: approvedDoc.kind }
@@ -557,6 +574,8 @@ export async function rejectApproval({
   reason = 'Rejected by coordinator',
   actorChannel = 'dashboard',
   actorId = 'coordinator',
+  userId = null,
+  actorRole = '',
   authorizedCoordinatorChatId = env.TELEGRAM_COORDINATOR_CHAT_ID,
   expectedRunId = null,
   expectedStepId = null
@@ -593,13 +612,15 @@ export async function rejectApproval({
     };
   }
 
+  const validUserId = userId && mongoose.Types.ObjectId.isValid(String(userId)) ? userId : null;
   const rejectedDoc = await Approval.findOneAndUpdate(
     { _id: existing._id, status: 'pending' },
     {
       $set: {
         status: 'rejected',
+        rejectedBy: validUserId,
         decisionBy: actorChannel,
-        decisionActorId: String(actorId),
+        decisionActorId: String(validUserId || actorId),
         decisionComment: String(reason || 'Rejected by coordinator'),
         decidedAt: new Date()
       }
@@ -623,7 +644,9 @@ export async function rejectApproval({
     toolName: rejectedDoc.toolName,
     riskLevel: 'external_send',
     status: 'info',
-    actor: `${actorChannel}:${actorId}`,
+    actor: `${actorChannel}:${validUserId || actorId}`,
+    actorId: validUserId ? String(validUserId) : String(actorId || ''),
+    actorRole: actorRole || (actorChannel === 'telegram' ? 'coordinator' : ''),
     rationale: `Coordinator rejected approval ${rejectedDoc._id}: ${rejectedDoc.decisionComment}`,
     result: { approvalId: String(rejectedDoc._id), reason: rejectedDoc.decisionComment }
   });

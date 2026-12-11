@@ -7,3 +7,4 @@ export { Metric } from './Metric.js';
 export { Student, CANONICAL_BRANCHES } from './Student.js';
 export { ToolExecution } from './ToolExecution.js';
 export { MockOutbox } from './MockOutbox.js';
+export { User, toSafeUser } from './User.js';

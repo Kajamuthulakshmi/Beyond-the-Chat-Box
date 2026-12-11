@@ -1,5 +1,12 @@
-async function request(path, options = {}) {
+let unauthorizedListener = null;
+
+export function setUnauthorizedHandler(fn) {
+  unauthorizedListener = typeof fn === 'function' ? fn : null;
+}
+
+async function request(path, options = {}, { skipUnauthorizedRedirect = false } = {}) {
   const res = await fetch(path, {
+    credentials: 'include',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -7,6 +14,9 @@ async function request(path, options = {}) {
     }
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !skipUnauthorizedRedirect && unauthorizedListener) {
+    unauthorizedListener();
+  }
   if (!res.ok || data?.ok === false) {
     const message = data?.error?.message || `Request failed (HTTP ${res.status})`;
     const err = new Error(message);
@@ -18,7 +28,15 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  health: () => fetch('/health').then((r) => r.json()),
+  health: () => fetch('/health', { credentials: 'include' }).then((r) => r.json()),
+  me: () => request('/api/auth/me', {}, { skipUnauthorizedRedirect: true }),
+  login: (email, password) =>
+    request(
+      '/api/auth/login',
+      { method: 'POST', body: JSON.stringify({ email, password }) },
+      { skipUnauthorizedRedirect: true }
+    ),
+  logout: () => request('/api/auth/logout', { method: 'POST' }, { skipUnauthorizedRedirect: true }),
   getOverview: () => request('/api/overview'),
   getCirculars: () => request('/api/circulars'),
   getRuns: (status = 'all') => request(`/api/runs?status=${encodeURIComponent(status)}`),
