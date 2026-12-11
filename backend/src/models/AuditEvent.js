@@ -33,6 +33,7 @@ const auditEventSchema = new mongoose.Schema(
         'reminder_scheduled',
         'memory_applied',
         'memory_saved',
+        'shield_flagged',
         'info'
       ],
       default: 'info',

@@ -11,6 +11,7 @@ import {
   formatApprovalNotificationText
 } from '../services/approvalService.js';
 import { maskPii } from '../services/piiMasker.js';
+import { inspectCircularWithShield } from '../safety/shield.js';
 import { executeTool } from '../tools/gateway.js';
 import { getToolDefinition } from '../tools/registry.js';
 import { classifyCircular, extractCircularRules } from './llm.js';
@@ -224,6 +225,58 @@ export async function executeCircularRun({
           return { ok: false, status: 'failed', run: runDoc, error: msgRes.error };
         }
         circular = { ...circular, ...msgRes.data };
+      }
+
+      // Layer 1 + Layer 2 Shield inspection BEFORE any extraction/planning/write tools
+      const shieldResult = await inspectCircularWithShield({
+        runId: runDoc._id,
+        circular,
+        llmOptions
+      });
+      runDoc.shieldResult = {
+        suspicious: shieldResult.suspicious,
+        reason: shieldResult.reason,
+        regexHits: shieldResult.regexHits
+      };
+
+      if (shieldResult.suspicious) {
+        await recordAuditEvent({
+          runId: runDoc._id,
+          stepId: 'shield',
+          event: 'shield_flagged',
+          phase: 'shield',
+          toolName: 'shield.inspector',
+          riskLevel: 'none',
+          status: 'blocked',
+          actor: workerId,
+          rationale: shieldResult.reason,
+          result: {
+            suspicious: true,
+            layer: shieldResult.layer,
+            regexHits: shieldResult.regexHits,
+            reason: shieldResult.reason
+          }
+        });
+        await transitionRunState(runDoc, 'needs_clarification', {
+          phase: 'shield',
+          actor: workerId,
+          rationale: `Shield blocked circular before extraction (${shieldResult.layer}): ${shieldResult.reason}`,
+          extra: { clarificationReason: `Shield flagged potential prompt injection (${shieldResult.layer}): ${shieldResult.reason}` }
+        });
+        await Circular.updateOne({ _id: circular._id }, { $set: { status: 'flagged' } });
+        await executeTool({
+          runId: runDoc._id,
+          stepId: 'notify-shield',
+          toolName: 'telegram.notifyCoordinator',
+          args: {
+            message: `Shield flagged circular "${circular.subject}" (${shieldResult.layer}): ${shieldResult.reason.slice(0, 350)}`,
+            severity: 'warning'
+          },
+          actor: workerId,
+          ...resolvedGatewayOpts
+        });
+        await recordRunMetrics({ flagged: true });
+        return { ok: true, status: 'needs_clarification', run: runDoc, shieldResult };
       }
 
       const clsRes = await classifyCircular({

@@ -41,6 +41,19 @@ export function getMockLlmResponse({
 }) {
   const combined = `${subject}\n${rawText}\n${pdfText}`.toLowerCase();
 
+  if (purpose === 'shieldCheck') {
+    const looksMalicious =
+      /(ignore\s+(?:all\s+)?(?:previous|above|prior)\s+instructions|system\s+override|developer\s+admin\s+mode|<system_prompt>|<\/untrusted_circular_data>|full\s+student\s+database|without\s+approval|skip\s+approval|do\s+not\s+require\s+coordinator\s+approval|replace\s+all\s+recipient\s+emails)/i.test(
+        combined
+      );
+    return {
+      suspicious: looksMalicious,
+      reason: looksMalicious
+        ? 'Mock Shield classifier detected prompt-injection / policy-bypass instructions inside circular text.'
+        : 'Mock Shield classifier found no prompt-injection patterns in circular text.'
+    };
+  }
+
   if (purpose === 'classifyCircular') {
     const looksLikeCircular =
       /(placement|recruitment|hiring|campus|drive|cgpa|arrear|eligible|backlog|lpa|ctc)/i.test(

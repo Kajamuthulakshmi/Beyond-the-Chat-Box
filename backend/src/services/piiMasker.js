@@ -4,7 +4,9 @@
  */
 
 const EMAIL_REGEX = /([a-zA-Z0-9._%+-])([a-zA-Z0-9._%+-]*)(@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
-const PHONE_REGEX = /\b(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{3,5}\)?[-.\s]?)?\d{3,4}[-.\s]?\d{4}\b/g;
+// Matches international & Indian phone formats (+91 9876543210, +91-98765-43210, 09876543210,
+// 98765 43210, (044) 2234-5678, etc.) while avoiding ISO YYYY-MM-DD dates.
+const PHONE_REGEX = /(?:^|(?<=[\s,(:\["']))(?!\d{4}-\d{2}-\d{2}\b)(?:(?:\+?91|0)[\s.-]?[6-9]\d{4}[\s.-]?\d{5}|[6-9]\d{4}[\s.-]?\d{5}|(?:\+\d{1,3}[\s.-]?)?\(?\d{3,5}\)?[\s.-]?\d{3,4}[\s.-]?\d{4})(?=$|[\s,;.)\]"'])/g;
 const MONGO_URI_REGEX = /(mongodb(?:\+srv)?:\/\/)([^:@\s]+):([^@\s]+)@([^\s/?]+)/gi;
 const TELEGRAM_BOT_URL_REGEX = /(https?:\/\/api\.telegram\.org\/bot)([^\s/?]+)/gi;
 
@@ -28,6 +30,11 @@ const IDENTIFIER_KEYS = new Set([
   'toolname',
   'gmailmessageid',
   'approvalid',
+  'memoryid',
+  'sourcerunid',
+  'currentrunid',
+  'circularid',
+  'rollno',
   'event'
 ]);
 

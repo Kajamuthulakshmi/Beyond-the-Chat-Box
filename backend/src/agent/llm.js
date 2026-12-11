@@ -12,11 +12,14 @@ import {
   buildClassifyPrompt,
   buildExtractPrompt,
   buildPlanPrompt,
+  buildShieldPrompt,
   CLASSIFICATION_RESPONSE_SCHEMA,
   classificationSchema,
   EXTRACTION_RESPONSE_SCHEMA,
   llmExtractionSchema,
-  llmPlanSchema
+  llmPlanSchema,
+  SHIELD_RESPONSE_SCHEMA,
+  shieldCheckSchema
 } from './prompts.js';
 
 function sha256(text) {
@@ -764,6 +767,27 @@ export async function planActions({
       eligibilitySummary,
       memories
     },
+    ...options
+  });
+}
+
+export async function classifyPromptInjection({
+  runId = null,
+  stepId = 'shield-llm',
+  subject = '',
+  rawText = '',
+  pdfText = '',
+  ...options
+}) {
+  return invokeStructuredLlm({
+    runId,
+    stepId,
+    auditPhase: 'shield',
+    purpose: 'shieldCheck',
+    buildPrompt: () => buildShieldPrompt({ subject, rawText, pdfText }),
+    schema: shieldCheckSchema,
+    responseSchema: SHIELD_RESPONSE_SCHEMA,
+    mockInput: { subject, rawText, pdfText },
     ...options
   });
 }
