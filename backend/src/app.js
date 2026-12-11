@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import { createApprovalsRouter } from './routes/approvals.js';
+import { createDashboardRouter } from './routes/dashboard.js';
 import { createMemoriesRouter } from './routes/memories.js';
 import { createTelegramWebhookRouter } from './routes/telegramWebhook.js';
 
@@ -22,6 +23,22 @@ export function createApp() {
 
   app.use(express.json({ limit: '1mb' }));
 
+  // Allow CORS strictly for the configured Vite dev origin (never wildcard '*')
+  const allowedOrigin = env.FRONTEND_ORIGIN || 'http://localhost:5173';
+  app.use((req, res, next) => {
+    const requestOrigin = req.headers.origin;
+    if (requestOrigin && requestOrigin === allowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+      if (req.method === 'OPTIONS') {
+        return res.status(204).end();
+      }
+    }
+    return next();
+  });
+
   app.get('/health', (_req, res) => {
     const isConnected = mongoose.connection.readyState === 1;
     res.json({
@@ -31,6 +48,7 @@ export function createApp() {
     });
   });
 
+  app.use('/api', createDashboardRouter());
   app.use('/api/approvals', createApprovalsRouter());
   app.use('/api/memories', createMemoriesRouter());
   app.use('/api/telegram', createTelegramWebhookRouter());

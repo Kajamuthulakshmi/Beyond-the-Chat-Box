@@ -21,7 +21,9 @@
     "eval:extraction": "node src/scripts/evalExtraction.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "eval": "node src/scripts/eval.js"
+    "eval": "node src/scripts/eval.js",
+    "eval:live-note": "node -e \"console.log('NOTE: npm run eval runs in LLM_MODE=mock with fixtures and does NOT measure live model accuracy. Measure real Gemini accuracy separately with: LLM_MODE=live npm run eval:extraction')\"",
+    "demo:reset": "node src/scripts/demoReset.js"
   },
   "dependencies": {
     "@agendajs/mongo-backend": "^4.0.6",
@@ -40,6 +42,7 @@
   "devDependencies": {
     "mongodb-memory-server": "^10.1.4",
     "pdfkit": "^0.21.0",
+    "supertest": "^7.3.2",
     "vitest": "^3.0.5"
   }
 }

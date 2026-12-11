@@ -71,6 +71,9 @@ const envSchema = z
       .preprocess((v) => v === true || v === 'true' || v === '1', z.boolean())
       .default(false),
 
+    MANUAL_MINUTES_PER_CIRCULAR: z.coerce.number().min(1).max(240).default(25),
+    FRONTEND_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+
     GMAIL_POLL_CRON: z.string().min(1).default('*/2 * * * *')
   })
   .transform((val) => ({
